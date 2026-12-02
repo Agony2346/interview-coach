@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interview-coach"
+version = "0.1.0"
+description = "A deterministic local-first AI interview practice workflow"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+interview-coach = "interview_coach.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
