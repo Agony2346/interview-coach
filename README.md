@@ -127,6 +127,19 @@ D:\Interview\data\reports\task_20261202xxxxxxxx_xxxxxxxx.md
 .\run.ps1 export <task_id>
 ```
 
+报告包含评估模型、评估模式（AI / 离线启发式）、提示词版本，评分结果可追溯。
+
+## 数据管理
+
+```powershell
+.\run.ps1 backup                      # SQLite 一致性快照到 data/backups/
+.\run.ps1 dump <task_id>              # 导出任务全部数据为 JSON
+.\run.ps1 dump <task_id> --anonymize  # 匿名导出：隐去简历摘要与回答原文
+.\run.ps1 delete <task_id> --confirm  # 彻底删除任务及全部关联数据（含审计，不可恢复）
+```
+
+删除是不可逆操作，必须显式 `--confirm`。建议删除前先 `backup`。
+
 ## AI 配置
 
 默认使用 `offline` 模式。离线评分是确定性启发式评估，用于验证产品闭环，不应解释为专业面试官结论。
@@ -140,7 +153,7 @@ $env:INTERVIEW_AI_API_KEY = "<key>"
 $env:INTERVIEW_AI_MODEL = "<model>"
 ```
 
-AI 调用失败时会降级到离线模式，已经保存的用户回答和来源不会丢失。API Key 不写入 SQLite，也不通过 Agent Tool API 返回。
+AI 调用失败时会先按指数退避重试（次数可用 `INTERVIEW_AI_RETRIES` 调整，默认 2），重试耗尽才降级到离线模式，已经保存的用户回答和来源不会丢失。API Key 不写入 SQLite，也不通过 Agent Tool API 返回。
 
 ## Agent Tool API
 

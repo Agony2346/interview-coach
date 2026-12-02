@@ -10,7 +10,7 @@ from typing import Any
 
 from .agent_api import AgentToolAPI, run_json_call
 from .collection import NowcoderCollectionService, browser_error_payload
-from .config import default_db_path
+from .config import default_backup_path, default_db_path
 from .workflow import InterviewWorkflow
 
 
@@ -77,6 +77,18 @@ def build_parser() -> argparse.ArgumentParser:
     export = sub.add_parser("export", help="Export the report to Markdown")
     export.add_argument("task_id")
     export.add_argument("--output")
+
+    backup = sub.add_parser("backup", help="Back up the SQLite database to a snapshot file")
+    backup.add_argument("--output", default=None, help="Target file (default: data/backups/<timestamp>.db)")
+
+    delete = sub.add_parser("delete", help="Delete a task and all its local data, including the audit trail")
+    delete.add_argument("task_id")
+    delete.add_argument("--confirm", action="store_true", help="Required: deletion is irreversible")
+
+    dump = sub.add_parser("dump", help="Export all data of one task as JSON")
+    dump.add_argument("task_id")
+    dump.add_argument("--output", default=None, help="Target file (default: stdout)")
+    dump.add_argument("--anonymize", action="store_true", help="Strip resume summary and answer text")
 
     sub.add_parser("tasks", help="List local interview tasks")
 
@@ -177,6 +189,33 @@ def main(argv: list[str] | None = None) -> int:
             _json(workflow.db.get_report(_task_id(args.task_id)))
         elif args.command == "export":
             _json({"path": str(workflow.export_report(_task_id(args.task_id), args.output))})
+        elif args.command == "backup":
+            target = Path(args.output) if args.output else default_backup_path(Path.cwd())
+            _json({"ok": True, "path": str(workflow.db.backup_to(target))})
+        elif args.command == "delete":
+            if not args.confirm:
+                _json(
+                    {
+                        "ok": False,
+                        "error": "--confirm is required; deletion is irreversible",
+                        "error_type": "confirmation_required",
+                    }
+                )
+                return 2
+            with workflow.db.transaction():
+                counts = workflow.db.delete_task(_task_id(args.task_id))
+            _json({"ok": True, "deleted": counts})
+        elif args.command == "dump":
+            data = workflow.export_task_data(_task_id(args.task_id), anonymize=args.anonymize)
+            if args.output:
+                output = Path(args.output)
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(
+                    json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+                )
+                _json({"ok": True, "path": str(output), "anonymized": args.anonymize})
+            else:
+                _json(data)
         elif args.command == "tasks":
             _json(workflow.db.list_tasks())
         elif args.command == "nowcoder":

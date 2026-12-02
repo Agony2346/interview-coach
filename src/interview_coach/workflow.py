@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .ai import InterviewAI
+from .ai import PROMPT_VERSION, InterviewAI
 from .config import AIConfig, default_db_path, default_report_dir
 from .db import Database, dumps, loads, utc_now
 from .sources import heuristic_extract_experiences, read_local_file, source_from_text
@@ -319,8 +319,8 @@ class InterviewWorkflow:
             self.db.conn.execute(
                 """INSERT INTO interview_reports(
                     id, task_id, overall_score, role_fit, dimensions_json, strengths_json, weaknesses_json,
-                    review_json, coverage_json, practice_plan_json, model, created_at
-                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    review_json, coverage_json, practice_plan_json, model, prompt_version, used_ai, created_at
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     report_id,
                     task_id,
@@ -333,6 +333,8 @@ class InterviewWorkflow:
                     dumps(report_payload["coverage"]),
                     dumps(report_payload["practice_plan"]),
                     self.ai.model_name if used_ai else "offline-heuristic-v1",
+                    PROMPT_VERSION,
+                    1 if used_ai else 0,
                     utc_now(),
                 ),
             )
@@ -359,6 +361,8 @@ class InterviewWorkflow:
             f"- 总体分数：{report['overall_score']}/100",
             f"- 岗位匹配：{report['role_fit']}",
             f"- 评估模型：{report['model']}",
+            f"- 评估模式：{'AI 评估' if report.get('used_ai') else '离线启发式（仅供参考）'}",
+            f"- 提示词版本：{report.get('prompt_version') or '未知'}",
             "",
             "## 能力维度",
             "",
@@ -387,4 +391,44 @@ class InterviewWorkflow:
         lines.extend(["", "> 本报告仅用于面试训练，不代表真实面试结果。", ""])
         path.write_text("\n".join(lines), encoding="utf-8")
         return path
+
+    def export_task_data(self, task_id: str, anonymize: bool = False) -> dict[str, Any]:
+        """Export all local data of one task as JSON; anonymize strips resume and answer text."""
+
+        task = self.db.get_task(task_id)
+        sources = self.db.get_sources(task_id)
+        questions = self.db.get_questions(task_id)
+        evaluations = self.db.get_evaluations(task_id)
+        report = self.db.get_report(task_id)
+        answers = []
+        for question in questions:
+            answer = self.db.get_answer(question["id"])
+            if answer:
+                answers.append(answer)
+        if anonymize:
+            task = {**task, "resume_summary": ""}
+            sources = [
+                {
+                    **{key: value for key, value in source.items() if key != "raw_text"},
+                    "raw_text_length": len(source["raw_text"]),
+                }
+                for source in sources
+            ]
+            answers = [
+                {
+                    **{key: value for key, value in answer.items() if key != "raw_text"},
+                    "raw_text": "" if answer["skipped"] else f"<redacted {len(answer['raw_text'])} chars>",
+                }
+                for answer in answers
+            ]
+        return {
+            "exported_at": utc_now(),
+            "anonymized": anonymize,
+            "task": task,
+            "sources": sources,
+            "questions": questions,
+            "answers": answers,
+            "evaluations": evaluations,
+            "report": report,
+        }
 

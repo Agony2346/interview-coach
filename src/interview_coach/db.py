@@ -119,6 +119,8 @@ CREATE TABLE IF NOT EXISTS interview_reports (
     coverage_json TEXT NOT NULL DEFAULT '[]',
     practice_plan_json TEXT NOT NULL DEFAULT '[]',
     model TEXT NOT NULL,
+    prompt_version TEXT NOT NULL DEFAULT '',
+    used_ai INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -165,6 +167,20 @@ class Database:
                 "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)",
                 (utc_now(),),
             )
+            # v2: report traceability columns on databases created before v2.
+            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(interview_reports)")}
+            if "prompt_version" not in columns:
+                self.conn.execute(
+                    "ALTER TABLE interview_reports ADD COLUMN prompt_version TEXT NOT NULL DEFAULT ''"
+                )
+            if "used_ai" not in columns:
+                self.conn.execute(
+                    "ALTER TABLE interview_reports ADD COLUMN used_ai INTEGER NOT NULL DEFAULT 0"
+                )
+            self.conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(2, ?)",
+                (utc_now(),),
+            )
 
     @contextlib.contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -201,6 +217,42 @@ class Database:
         data = dict(row)
         data["blueprint"] = loads(data.pop("blueprint_json"), {})
         return data
+
+    def delete_task(self, task_id: str) -> dict[str, int]:
+        """Remove a task and every related row, including the audit trail."""
+
+        if self.conn.execute(
+            "SELECT id FROM interview_tasks WHERE id = ?", (task_id,)
+        ).fetchone() is None:
+            raise KeyError(f"Task not found: {task_id}")
+        counts: dict[str, int] = {"interview_tasks": 1}
+        for table in (
+            "interview_sources",
+            "interview_experiences",
+            "interview_questions",
+            "interview_answers",
+            "interview_evaluations",
+            "interview_reports",
+            "interview_audit",
+        ):
+            counts[table] = self.conn.execute(
+                f"SELECT count(*) FROM {table} WHERE task_id = ?", (task_id,)
+            ).fetchone()[0]
+        self.conn.execute("DELETE FROM interview_audit WHERE task_id = ?", (task_id,))
+        self.conn.execute("DELETE FROM interview_tasks WHERE id = ?", (task_id,))
+        return counts
+
+    def backup_to(self, path: str | Path) -> Path:
+        """Consistent snapshot of the database via the SQLite backup API."""
+
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        destination = sqlite3.connect(target)
+        try:
+            self.conn.backup(destination)
+        finally:
+            destination.close()
+        return target
 
     def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
         rows = self.conn.execute(
@@ -288,5 +340,6 @@ class Database:
             ("practice_plan_json", "practice_plan", []),
         ):
             item[output_key] = loads(item.pop(json_key), default)
+        item["used_ai"] = bool(item["used_ai"])
         return item
 

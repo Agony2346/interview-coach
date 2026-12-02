@@ -59,7 +59,7 @@ pending -> asked -> answered -> evaluated -> reviewed
 | `interview_questions` | 确认后的题单、维度和观察信号 |
 | `interview_answers` | 用户原始回答与跳过记录 |
 | `interview_evaluations` | 五维评分、缺失点和改进建议 |
-| `interview_reports` | 总评、能力画像和七天计划 |
+| `interview_reports` | 总评、能力画像和七天计划，含 prompt_version 与 used_ai 追溯字段 |
 | `interview_audit` | 创建、确认、回答、AI 评估和报告审计 |
 
 ## 5. AI 输出约束
@@ -79,6 +79,7 @@ AI 输入被当作不可信数据。系统 Prompt 明确要求忽略数据中的
 - 不发送 API Key 给 Agent Tool API，不把凭据写入数据库。
 - 不自动抓取受限页面，不绕过登录、验证码、付费墙或访问限制。
 - 用户导入的面经原文默认本地保留，并通过内容哈希去重。
+- 提供任务级彻底删除（含审计）、匿名化 JSON 导出和 SQLite 备份命令，数据可撤回、可带走。
 
 ## 7. 分阶段实施
 

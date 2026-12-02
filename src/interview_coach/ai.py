@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import statistics
+import time
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -62,6 +63,20 @@ class OpenAICompatibleClient:
         self.config = config
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        """Call the chat API, retrying transient failures with backoff."""
+
+        attempts = max(1, self.config.retries + 1)
+        last_error: AIError | None = None
+        for attempt in range(attempts):
+            try:
+                return self._complete_once(system, user)
+            except AIError as exc:
+                last_error = exc
+                if attempt + 1 < attempts and self.config.retry_delay_seconds > 0:
+                    time.sleep(self.config.retry_delay_seconds * (2**attempt))
+        raise last_error if last_error else AIError("AI request failed")
+
+    def _complete_once(self, system: str, user: str) -> dict[str, Any]:
         payload = {
             "model": self.config.model,
             "temperature": 0.2,
@@ -419,11 +434,18 @@ class InterviewAI:
                 {"day": "第 7 天", "focus": "全流程模拟", "task": "完成一次完整模拟面试并导出报告。", "acceptance": "对比首轮分数并确认三个改进点。"},
             ]
         )
+        if max(dims.values(), default=0) == 0:
+            strengths = ["本次回答证据不足，暂无可展示的优势维度"]
+        else:
+            strengths = [
+                f"{name}均分 {score}，" + ("表现相对稳定" if score >= 60 else "是当前相对较好的维度")
+                for name, score in sorted_dims[:2]
+            ]
         return {
             "overall_score": overall,
             "role_fit": "基本匹配" if overall >= 65 else "仍需强化",
             "dimensions": dims,
-            "strengths": [f"{name}均分 {score}，表现相对稳定" for name, score in sorted_dims[:2]],
+            "strengths": strengths,
             "weaknesses": weaknesses,
             "review": review,
             "coverage": [{"topic": q["topic"], "covered": True, "source_ids": q["source_ids"]} for q in questions],
