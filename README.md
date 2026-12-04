@@ -144,7 +144,17 @@ D:\Interview\data\reports\task_20261202xxxxxxxx_xxxxxxxx.md
 
 默认使用 `offline` 模式。离线评分是确定性启发式评估，用于验证产品闭环，不应解释为专业面试官结论。
 
-接入 OpenAI-compatible 服务：
+接入 OpenAI-compatible 服务（推荐用本地 `.env` 文件，已 gitignore，不会进入版本库）：
+
+```text
+# D:\Interview\.env
+INTERVIEW_AI_MODE=openai-compatible
+INTERVIEW_AI_BASE_URL=https://your-provider.example/v1
+INTERVIEW_AI_API_KEY=<key>
+INTERVIEW_AI_MODEL=<model>
+```
+
+也可以用环境变量（优先级高于 `.env`）：
 
 ```powershell
 $env:INTERVIEW_AI_MODE = "openai-compatible"

@@ -8,6 +8,25 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+def _read_dotenv(root: Path | None = None) -> dict[str, str]:
+    """Read key=value pairs from a local .env file; real environment variables win."""
+
+    path = (root or Path.cwd()) / ".env"
+    if not path.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            values[key] = value
+    return values
+
+
 @dataclass(frozen=True)
 class AIConfig:
     mode: str = "offline"
@@ -20,12 +39,13 @@ class AIConfig:
 
     @classmethod
     def from_env(cls, root: Path | None = None) -> "AIConfig":
-        mode = os.getenv("INTERVIEW_AI_MODE", "offline").strip().lower()
-        base_url = os.getenv("INTERVIEW_AI_BASE_URL", "").strip().rstrip("/")
-        api_key = os.getenv("INTERVIEW_AI_API_KEY", "").strip()
-        model = os.getenv("INTERVIEW_AI_MODEL", "").strip()
-        timeout = int(os.getenv("INTERVIEW_AI_TIMEOUT", "45"))
-        retries = int(os.getenv("INTERVIEW_AI_RETRIES", "2"))
+        env = {**_read_dotenv(root), **os.environ}
+        mode = env.get("INTERVIEW_AI_MODE", "offline").strip().lower()
+        base_url = env.get("INTERVIEW_AI_BASE_URL", "").strip().rstrip("/")
+        api_key = env.get("INTERVIEW_AI_API_KEY", "").strip()
+        model = env.get("INTERVIEW_AI_MODEL", "").strip()
+        timeout = int(env.get("INTERVIEW_AI_TIMEOUT", "45"))
+        retries = int(env.get("INTERVIEW_AI_RETRIES", "2"))
         if mode not in {"offline", "openai-compatible"}:
             raise ValueError("INTERVIEW_AI_MODE must be offline or openai-compatible")
         if mode == "openai-compatible" and (not base_url or not api_key or not model):
