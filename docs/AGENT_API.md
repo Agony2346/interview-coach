@@ -22,6 +22,7 @@ Agent Tool API 是外部 Agent 使用本地面试工作流的窄 JSON 契约。C
 | `nowcoder_search` | 预览牛客讨论候选 | 不落库，仅预览 |
 | `nowcoder_collect` | 采集牛客讨论到任务 | 必须 `confirm=true`，仅限用户授权的公开 `/discuss/` 页 |
 | `job_parse` | 解析职位链接为表单字段 | 只读一页公开职位页；结果须用户核对后才 `task_apply` |
+| `sources_suggest` | 按职位推荐面经候选 | 只读预览；用户挑选后链 `nowcoder_collect(confirm=true)` + `blueprint_prepare` |
 | `blueprint_prepare` | 生成题单 | 不开始面试 |
 | `blueprint_read` | 读取题单 | 等待确认 |
 | `blueprint_approve` | 确认题单并开始 | 必须 `confirm=true` |

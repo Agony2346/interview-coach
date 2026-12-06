@@ -145,3 +145,17 @@ export interface JobPosting {
   jd: string
   warnings: string[]
 }
+
+export interface SuggestedCandidate {
+  title: string
+  url: string
+  score: number
+  queries: string[]
+}
+
+export interface SuggestResult {
+  queries: string[]
+  candidates: SuggestedCandidate[]
+  query_errors: { query: string; error: string }[]
+  used_ai: boolean
+}

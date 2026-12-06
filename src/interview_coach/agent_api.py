@@ -43,6 +43,7 @@ class AgentToolAPI:
                 {"name": "nowcoder_search", "description": "Preview Nowcoder discussion candidates without importing."},
                 {"name": "nowcoder_collect", "description": "Collect user-authorized Nowcoder discussions into a task with confirm=true."},
                 {"name": "job_parse", "description": "Parse a job-detail URL (BOSS/Zhaopin/51job/Liepin) into task form fields."},
+                {"name": "sources_suggest", "description": "Suggest ranked Nowcoder interview-experience candidates for a task (read-only)."},
                 {"name": "blueprint_prepare", "description": "Generate a question plan without starting the interview."},
                 {"name": "blueprint_read", "description": "Read the pending question plan."},
                 {"name": "blueprint_approve", "description": "Record explicit user approval and start the interview."},
@@ -153,6 +154,23 @@ class AgentToolAPI:
             "next_action": "Show the fields to the user; after review create the task with task_apply(confirm=true)",
         }
 
+    def sources_suggest(self, params: dict[str, Any]) -> dict[str, Any]:
+        task_id = str(params.get("task_id", ""))
+        if not task_id:
+            return {"ok": False, "error": "task_id is required", "error_type": "invalid_params"}
+        try:
+            result = self._nowcoder_service.suggest_experiences(task_id)
+        except Exception as exc:  # noqa: BLE001 - mapped to structured error
+            return browser_error_payload(exc)
+        return {
+            "ok": True,
+            **result,
+            "next_action": (
+                "Show the candidates to the user; after they pick, call nowcoder_collect(urls, confirm=true) "
+                "then blueprint_prepare"
+            ),
+        }
+
     def nowcoder_collect(self, params: dict[str, Any]) -> dict[str, Any]:
         if params.get("confirm") is not True:
             return {
@@ -222,6 +240,7 @@ class AgentToolAPI:
             "nowcoder_search": self.nowcoder_search,
             "nowcoder_collect": self.nowcoder_collect,
             "job_parse": self.job_parse,
+            "sources_suggest": self.sources_suggest,
             "blueprint_prepare": self.blueprint_prepare,
             "blueprint_read": self.blueprint_read,
             "blueprint_approve": self.blueprint_approve,

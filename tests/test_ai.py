@@ -72,6 +72,56 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(patched.call_count, 2)
 
 
+class QueryCompositionTests(unittest.TestCase):
+    def test_rule_queries_with_and_without_company(self):
+        from src.interview_coach.ai import InterviewAI
+
+        full = InterviewAI.rule_search_queries({"company": "示例科技", "target_role": "后端工程师"})
+        self.assertEqual(
+            full,
+            ["示例科技 后端工程师 面经", "示例科技 面经", "后端工程师 面经"],
+        )
+        no_company = InterviewAI.rule_search_queries({"company": "", "target_role": "后端"})
+        self.assertEqual(no_company, ["后端 面经"])
+
+    def test_offline_composition_uses_rules(self):
+        ai = InterviewAI(AIConfig(mode="offline"))
+        queries, used_ai = ai.compose_search_queries({"company": "A公司", "target_role": "前端"})
+        self.assertEqual(queries, ["A公司 前端 面经", "A公司 面经", "前端 面经"])
+        self.assertFalse(used_ai)
+
+    def test_garbage_ai_queries_fall_back_or_filter(self):
+        from src.interview_coach.ai import InterviewAI
+
+        task = {"company": "A", "target_role": "后端"}
+        filtered = InterviewAI._filter_search_queries(
+            [
+                "https://evil.example/x",      # URL -> dropped
+                "bad\nquery",                  # newline -> dropped
+                "x",                           # too short
+                "字节 后端 一面 面经",              # valid
+                "字节 后端 一面 面经",              # dup
+                "A 后端 面经",                    # overlaps rule template? ("A 后端 面经" != rule "A 后端 面经")
+                "q" * 80,                      # too long
+                "再来一个有效词",
+                "第四个词",
+            ],
+            task,
+        )
+        self.assertIn("字节 后端 一面 面经", filtered)
+        self.assertLessEqual(len(filtered), 3)
+        self.assertTrue(all("http" not in q and "\n" not in q for q in filtered))
+
+    def test_all_garbage_returns_rules(self):
+        from src.interview_coach.ai import InterviewAI
+
+        task = {"company": "A", "target_role": "后端"}
+        self.assertEqual(
+            InterviewAI._filter_search_queries(["https://x", "y"], task),
+            InterviewAI.rule_search_queries(task),
+        )
+
+
 class FallbackTests(unittest.TestCase):
     def test_flat_dimension_scores_are_kept(self):
         from src.interview_coach.ai import validate_evaluation_payload

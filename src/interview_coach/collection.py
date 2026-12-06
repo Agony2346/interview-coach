@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 import time
 from typing import Any, Sequence
 
@@ -15,6 +16,31 @@ from .workflow import InterviewWorkflow
 
 RUNTIME_HINT = "Run scripts/windows/start_nowcoder_browser.ps1 (starts dedicated Chrome and the runtime)."
 IMPORTABLE_STATUSES = {"draft", "sourcing", "sources_ready"}
+MAX_COLLECT_URLS = 10
+MAX_SUGGEST_CANDIDATES = 10
+
+
+def _title_score(title: str, task: dict[str, Any]) -> int:
+    """Best-effort relevance ranking; the user still picks candidates."""
+
+    title_l = str(title or "").lower()
+    company = str(task.get("company") or "").strip().lower()
+    role = str(task.get("target_role") or "").strip().lower()
+    score = 0
+    if company and company in title_l:
+        score += 2
+    if role and role in title_l:
+        score += 2
+    tokens: set[str] = set()
+    for part in re.split(r"\s+", role):
+        if len(part) >= 2:
+            tokens.add(part)
+            tokens.update(part[index : index + 2] for index in range(len(part) - 1))
+    hits = sum(1 for token in tokens if token in title_l)
+    score += min(hits, 2)
+    if re.search(r"面经|面试", title_l):
+        score += 1
+    return score
 
 
 def browser_error_payload(exc: Exception) -> dict[str, Any]:
@@ -97,6 +123,43 @@ class NowcoderCollectionService:
             "candidates": [{"title": item.title, "url": item.url} for item in candidates],
         }
 
+    def suggest_experiences(self, task_id: str) -> dict[str, Any]:
+        """Compose queries from the task, search Nowcoder, rank and dedupe candidates.
+
+        Read-only: per-query failures are tolerated into `query_errors`; only global
+        blockers (login/runtime/busy) or every query failing raises.
+        """
+
+        task = self.workflow.db.get_task(task_id)
+        queries, used_ai = self.workflow.ai.compose_search_queries(task)
+        query_errors: list[dict[str, str]] = []
+        by_url: dict[str, dict[str, Any]] = {}
+        with browser_execution():
+            self.connector.require_login()
+            for query in queries:
+                try:
+                    results = self.connector.search(query, limit=10)
+                except NowcoderError as exc:
+                    query_errors.append({"query": query, "error": str(exc)})
+                    continue
+                for item in results:
+                    entry = by_url.setdefault(
+                        item.url,
+                        {"title": item.title, "url": item.url, "score": _title_score(item.title, task), "queries": []},
+                    )
+                    entry["queries"].append(query)
+        if queries and len(query_errors) == len(queries):
+            raise NowcoderError(f"所有查询都失败：{query_errors[0]['error']}")
+        candidates = sorted(by_url.values(), key=lambda entry: (-entry["score"], entry["title"]))[
+            :MAX_SUGGEST_CANDIDATES
+        ]
+        return {
+            "queries": queries,
+            "candidates": candidates,
+            "query_errors": query_errors,
+            "used_ai": used_ai,
+        }
+
     def collect(
         self,
         task_id: str,
@@ -109,6 +172,8 @@ class NowcoderCollectionService:
     ) -> dict[str, Any]:
         if bool(urls) == bool(query):
             raise ValueError("Provide exactly one of urls or query")
+        if urls and len(urls) > MAX_COLLECT_URLS:
+            raise ValueError(f"urls exceeds {MAX_COLLECT_URLS}")
         task = self.workflow.db.get_task(task_id)
         if task["status"] not in IMPORTABLE_STATUSES:
             raise InvalidTransition(

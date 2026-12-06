@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from ..collection import NowcoderCollectionService, browser_error_payload
+from ..collection import MAX_COLLECT_URLS, NowcoderCollectionService, browser_error_payload
 from ..config import AIConfig, default_backup_path
 from ..connectors.jobs import job_error_payload, parse_job_url
 from ..state import InvalidTransition
@@ -237,6 +237,8 @@ def build_app(
         query = req.param("query")
         if bool(urls) == bool(query):
             raise ApiError(400, "Provide exactly one of urls or query", "invalid_params")
+        if isinstance(urls, list) and len(urls) > MAX_COLLECT_URLS:
+            raise ApiError(400, f"urls exceeds {MAX_COLLECT_URLS}", "invalid_params")
         workflow.db.get_task(task_id)
         return _start(
             "nowcoder-collect",
@@ -260,6 +262,50 @@ def build_app(
             {"task_id": task_id},
             lambda cancel: workflow.prepare_blueprint(task_id),
         )
+
+    @app.route("POST", "/api/ops/suggest")
+    def op_suggest(req: Request) -> dict[str, Any]:
+        task_id = str(req.param("task_id", ""))
+        workflow.db.get_task(task_id)
+        return _start(
+            "suggest",
+            {"task_id": task_id},
+            lambda cancel: collection.suggest_experiences(task_id),
+        )
+
+    @app.route("POST", "/api/ops/smart-prepare")
+    def op_smart_prepare(req: Request) -> dict[str, Any]:
+        if req.param("confirm") is not True:
+            raise ApiError(
+                409,
+                "confirm=true is required after the user reviews the suggested candidates",
+                "confirmation_required",
+            )
+        task_id = str(req.param("task_id", ""))
+        urls = req.param("urls")
+        if not isinstance(urls, list) or not urls:
+            raise ApiError(400, "urls must be a non-empty list", "invalid_params")
+        if len(urls) > MAX_COLLECT_URLS:
+            raise ApiError(400, f"urls exceeds {MAX_COLLECT_URLS}", "invalid_params")
+        workflow.db.get_task(task_id)
+
+        def run(cancel: Any) -> dict[str, Any]:
+            collect_result = collection.collect(task_id, urls=[str(url) for url in urls])
+            try:
+                prepared = workflow.prepare_blueprint(task_id)
+            except Exception as exc:  # noqa: BLE001 - stage-aware recovery message
+                raise RuntimeError(
+                    f"题单生成失败（面经已入库，可单独重试『生成题单』）：{exc}"
+                ) from exc
+            return {
+                "collect": collect_result,
+                "prepare": {
+                    "question_count": len(prepared["questions"]),
+                    "ai_used": prepared["ai_used"],
+                },
+            }
+
+        return _start("smart_prepare", {"task_id": task_id, "count": len(urls)}, run)
 
     @app.route("POST", "/api/ops/answer")
     def op_answer(req: Request) -> dict[str, Any]:

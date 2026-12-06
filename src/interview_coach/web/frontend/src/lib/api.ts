@@ -73,6 +73,9 @@ export const api = {
 
   opImport: (id: string, sources: { text: string; title?: string }[]) =>
     request<{ op: OpSnapshot }>('POST', '/api/ops/import', { task_id: id, sources }),
+  opSuggest: (id: string) => request<{ op: OpSnapshot }>('POST', '/api/ops/suggest', { task_id: id }),
+  opSmartPrepare: (id: string, urls: string[]) =>
+    request<{ op: OpSnapshot }>('POST', '/api/ops/smart-prepare', { task_id: id, urls, confirm: true }),
   opCollect: (id: string, body: Record<string, unknown>) =>
     request<{ op: OpSnapshot }>('POST', '/api/ops/nowcoder-collect', { task_id: id, confirm: true, ...body }),
   opPrepare: (id: string) => request<{ op: OpSnapshot }>('POST', '/api/ops/prepare', { task_id: id }),

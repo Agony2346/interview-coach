@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, FileUp, Globe, Play, Sparkles } from 'lucide-react'
+import { ArrowLeft, FileUp, Globe, Play, Sparkles, Wand2 } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
-import type { Evaluation, NowcoderStatus, Question, Source, Task, TaskCounts } from '@/lib/types'
+import type {
+  Evaluation,
+  NowcoderStatus,
+  Question,
+  Source,
+  SuggestResult,
+  Task,
+  TaskCounts,
+} from '@/lib/types'
 import { usePoll } from '@/hooks/usePoll'
 import { useOperations } from '@/hooks/useOperations'
 import { Button } from '@/components/ui/button'
@@ -40,6 +48,8 @@ export default function TaskDetailPage() {
   const [nowcoder, setNowcoder] = useState<NowcoderStatus | null>(null)
   const [collectUrls, setCollectUrls] = useState('')
   const [message, setMessage] = useState('')
+  const [suggest, setSuggest] = useState<SuggestResult | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
 
   const refreshAux = useCallback(async () => {
     try {
@@ -59,9 +69,22 @@ export default function TaskDetailPage() {
   const { ops, refresh: refreshOps } = useOperations((settled) => {
     refresh()
     refreshAux()
-    const result = settled.last?.result as { evaluation?: Evaluation } | null
+    const result = settled.last?.result as
+      | { evaluation?: Evaluation; candidates?: SuggestResult['candidates']; queries?: string[]; query_errors?: SuggestResult['query_errors']; used_ai?: boolean }
+      | null
     if (settled.last?.kind === 'answer' && settled.last.status === 'succeeded' && result?.evaluation) {
       setEvaluation(result.evaluation)
+    }
+    if (settled.last?.kind === 'suggest' && settled.last.status === 'succeeded' && result?.candidates) {
+      // Snapshot into state: the op runner only keeps the latest snapshot.
+      const value: SuggestResult = {
+        candidates: result.candidates,
+        queries: result.queries ?? [],
+        query_errors: result.query_errors ?? [],
+        used_ai: Boolean(result.used_ai),
+      }
+      setSuggest(value)
+      setSelected(new Set(value.candidates.map((candidate) => candidate.url)))
     }
   })
 
@@ -137,6 +160,75 @@ export default function TaskDetailPage() {
       {/* Stage 1: sources */}
       {stage === 0 && (
         <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Wand2 className="h-4 w-4" /> 智能搜集面经（推荐）
+              </CardTitle>
+              <CardDescription>
+                按公司 + 岗位自动搜索牛客面经并排序推荐；勾选后一键采集并生成题单。
+                {suggest?.used_ai ? ' 查询词由 AI 结合 JD 生成。' : ''}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {!suggest && (
+                <ConfirmBar
+                  description="搜索是只读操作，不会写入任何数据。"
+                  confirmLabel="开始智能搜集"
+                  busy={running}
+                  onConfirm={() => runOp(() => api.opSuggest(taskId))}
+                />
+              )}
+              {suggest && (
+                <>
+                  <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
+                    查询词：
+                    {suggest.queries.map((query) => (
+                      <Badge key={query} variant="muted">{query}</Badge>
+                    ))}
+                    {suggest.query_errors.map((item) => (
+                      <Badge key={item.query} variant="warning">{item.query} 搜索失败</Badge>
+                    ))}
+                  </div>
+                  {suggest.candidates.length === 0 ? (
+                    <p className="py-4 text-center text-sm text-muted-foreground">
+                      没有搜到相关面经，可以手动粘贴面经文本或直接生成题单。
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {suggest.candidates.map((candidate) => (
+                        <label
+                          key={candidate.url}
+                          className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-2 text-sm hover:bg-accent"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected.has(candidate.url)}
+                            onChange={(event) => {
+                              const next = new Set(selected)
+                              if (event.target.checked) next.add(candidate.url)
+                              else next.delete(candidate.url)
+                              setSelected(next)
+                            }}
+                          />
+                          <span className="flex-1">{candidate.title}</span>
+                          <Badge variant="muted">相关度 {candidate.score}</Badge>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <ConfirmBar
+                    description={`采集勾选的 ${selected.size} 篇面经并生成面试题单（采集入库授权）。`}
+                    confirmLabel="采集选中并生成题单"
+                    busy={running}
+                    disabled={selected.size === 0}
+                    onConfirm={() => runOp(() => api.opSmartPrepare(taskId, [...selected]))}
+                  />
+                </>
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">

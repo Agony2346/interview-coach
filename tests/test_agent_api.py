@@ -124,6 +124,22 @@ class NowcoderToolTests(unittest.TestCase):
         self.assertTrue(search["ok"])
         self.assertEqual(search["candidates"][0]["url"], self.url)
 
+    def test_sources_suggest_dispatch(self):
+        from unittest import mock as unittest_mock
+
+        result_value = {
+            "queries": ["后端 面经"],
+            "candidates": [{"title": "后端面经", "url": "u", "score": 3, "queries": ["后端 面经"]}],
+            "query_errors": [],
+            "used_ai": False,
+        }
+        with unittest_mock.patch.object(self.api._nowcoder_service, "suggest_experiences", return_value=result_value):
+            result = self.api.sources_suggest({"task_id": "task_x"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["candidates"]), 1)
+        self.assertIn("nowcoder_collect", result["next_action"])
+        self.assertEqual(self.api.sources_suggest({})["error_type"], "invalid_params")
+
     def test_job_parse_dispatch_and_errors(self):
         from unittest import mock
 

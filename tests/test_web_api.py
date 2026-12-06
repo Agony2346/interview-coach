@@ -230,6 +230,84 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(data["error_type"], "login_required")
         self.assertEqual(data["hint"], "请手动登录")
 
+    # -- smart sourcing (suggest + smart-prepare) --------------------------------
+
+    def test_suggest_op_ranks_and_dedups(self):
+        task = self.create_task()
+        self.fake.search_items = [
+            {"title": "Java 面经", "url": "https://www.nowcoder.com/discuss/2"},
+            {"title": "后端工程师 面经分享", "url": "https://www.nowcoder.com/discuss/1"},
+            {"title": "后端工程师 面经分享", "url": "https://www.nowcoder.com/discuss/1/"},
+        ]
+        status, _data = call(self.app, "POST", "/api/ops/suggest", {"task_id": task["id"]})
+        self.assertEqual(status, 200)
+        op = self.wait_op()
+        self.assertEqual(op["status"], "succeeded")
+        result = op["result"]
+        self.assertEqual(len(result["candidates"]), 2)
+        self.assertIn("后端", result["candidates"][0]["title"])  # ranked first
+        self.assertTrue(result["queries"])
+
+    def test_suggest_zero_candidates_is_success(self):
+        task = self.create_task()
+        self.fake.search_items = []
+        call(self.app, "POST", "/api/ops/suggest", {"task_id": task["id"]})
+        op = self.wait_op()
+        self.assertEqual(op["status"], "succeeded")
+        self.assertEqual(op["result"]["candidates"], [])
+
+    def test_smart_prepare_requires_confirm_before_any_browsing(self):
+        task = self.create_task()
+        status, data = call(self.app, "POST", "/api/ops/smart-prepare", {"task_id": task["id"], "urls": [self.url]})
+        self.assertEqual(status, 409)
+        self.assertEqual(data["error_type"], "confirmation_required")
+        self.assertEqual(self.fake.calls, [])
+
+    def test_smart_prepare_runs_both_stages(self):
+        task = self.create_task()
+        status, _data = call(
+            self.app,
+            "POST",
+            "/api/ops/smart-prepare",
+            {"task_id": task["id"], "urls": [self.url], "confirm": True},
+        )
+        self.assertEqual(status, 200)
+        op = self.wait_op()
+        self.assertEqual(op["status"], "succeeded")
+        self.assertEqual(len(op["result"]["collect"]["saved"]), 1)
+        self.assertGreaterEqual(op["result"]["prepare"]["question_count"], 1)
+        _status, bp = call(self.app, "GET", f"/api/tasks/{task['id']}/blueprint")
+        self.assertEqual(bp["task_status"], "blueprint_ready")
+
+    def test_smart_prepare_prepare_failure_keeps_sources_with_hint(self):
+        task = self.create_task()
+        with mock.patch.object(self.workflow, "prepare_blueprint", side_effect=ValueError("boom")):
+            call(
+                self.app,
+                "POST",
+                "/api/ops/smart-prepare",
+                {"task_id": task["id"], "urls": [self.url], "confirm": True},
+            )
+            op = self.wait_op()
+        self.assertEqual(op["status"], "failed")
+        self.assertIn("题单生成失败", op["error"])
+        self.assertIn("可单独重试", op["error"])
+        self.assertEqual(self.workflow.db.get_task(task["id"])["status"], "sources_ready")
+
+    def test_smart_prepare_url_caps(self):
+        task = self.create_task()
+        status, data = call(self.app, "POST", "/api/ops/smart-prepare", {"task_id": task["id"], "confirm": True})
+        self.assertEqual(status, 400)
+        self.assertEqual(data["error_type"], "invalid_params")
+        status, data = call(
+            self.app,
+            "POST",
+            "/api/ops/smart-prepare",
+            {"task_id": task["id"], "urls": ["https://www.nowcoder.com/discuss/x"] * 11, "confirm": True},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(data["error_type"], "invalid_params")
+
 
 if __name__ == "__main__":
     unittest.main()
