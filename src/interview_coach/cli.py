@@ -101,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     call.add_argument("tool")
     call.add_argument("--params", default="{}")
 
+    web = sub.add_parser("web", help="Start the local web workbench")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8800)
+    web.add_argument("--no-open", action="store_true", help="Do not open the browser automatically")
+
     nowcoder = sub.add_parser("nowcoder", help="Collect interview experiences from Nowcoder via the dedicated browser")
     nowsub = nowcoder.add_subparsers(dest="nowcoder_command", required=True)
     nowsub.add_parser("status", help="Probe the browser runtime and Nowcoder login state")
@@ -218,6 +223,12 @@ def main(argv: list[str] | None = None) -> int:
                 _json(data)
         elif args.command == "tasks":
             _json(workflow.db.list_tasks())
+        elif args.command == "web":
+            from .web.server import run_server
+
+            workflow.close()
+            run_server(host=args.host, port=args.port, open_browser=not args.no_open)
+            return 0
         elif args.command == "nowcoder":
             service = NowcoderCollectionService(workflow)
             try:

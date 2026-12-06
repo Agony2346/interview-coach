@@ -105,6 +105,7 @@ class NowcoderCollectionService:
         query: str | None = None,
         limit: int = 5,
         pages: Sequence[int] = (1,),
+        cancel_check: Any = None,
     ) -> dict[str, Any]:
         if bool(urls) == bool(query):
             raise ValueError("Provide exactly one of urls or query")
@@ -114,8 +115,10 @@ class NowcoderCollectionService:
                 f"Cannot import sources while task is {task['status']}"
             )
         if urls:
-            entries, rejected, failed = self._read_urls(urls)
+            entries, rejected, failed = self._read_urls(urls, cancel_check)
         else:
+            if cancel_check and cancel_check():
+                raise NowcoderError("采集已取消")
             entries, rejected, failed = self._collect_query(query or "", limit, pages)
         saved = self.workflow.import_sources(task_id, entries) if entries else []
         return {
@@ -128,7 +131,7 @@ class NowcoderCollectionService:
         }
 
     def _read_urls(
-        self, urls: Sequence[str]
+        self, urls: Sequence[str], cancel_check: Any = None
     ) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, str]]]:
         valid: list[str] = []
         rejected: list[dict[str, str]] = []
@@ -141,6 +144,8 @@ class NowcoderCollectionService:
         failed: list[dict[str, str]] = []
         with browser_execution():
             for index, url in enumerate(valid):
+                if cancel_check and cancel_check():
+                    raise NowcoderError("采集已取消")
                 if index:
                     time.sleep(random.uniform(*self.connector.request_delay))
                 try:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -154,6 +155,7 @@ class Database:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
@@ -184,12 +186,14 @@ class Database:
 
     @contextlib.contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        try:
-            yield self.conn
-            self.conn.commit()
-        except Exception:
-            self.conn.rollback()
-            raise
+        # RLock serializes statements from WSGI threads sharing one connection.
+        with self._lock:
+            try:
+                yield self.conn
+                self.conn.commit()
+            except Exception:
+                self.conn.rollback()
+                raise
 
     def close(self) -> None:
         self.conn.close()
@@ -202,16 +206,18 @@ class Database:
         entity_id: str = "",
         details: dict[str, Any] | None = None,
     ) -> None:
-        self.conn.execute(
-            "INSERT INTO interview_audit(task_id, action, entity, entity_id, details_json, created_at) "
-            "VALUES(?, ?, ?, ?, ?, ?)",
-            (task_id, action, entity, entity_id, dumps(details or {}), utc_now()),
-        )
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO interview_audit(task_id, action, entity, entity_id, details_json, created_at) "
+                "VALUES(?, ?, ?, ?, ?, ?)",
+                (task_id, action, entity, entity_id, dumps(details or {}), utc_now()),
+            )
 
     def get_task(self, task_id: str) -> dict[str, Any]:
-        row = self.conn.execute(
-            "SELECT * FROM interview_tasks WHERE id = ?", (task_id,)
-        ).fetchone()
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM interview_tasks WHERE id = ?", (task_id,)
+            ).fetchone()
         if row is None:
             raise KeyError(f"Task not found: {task_id}")
         data = dict(row)
@@ -221,25 +227,26 @@ class Database:
     def delete_task(self, task_id: str) -> dict[str, int]:
         """Remove a task and every related row, including the audit trail."""
 
-        if self.conn.execute(
-            "SELECT id FROM interview_tasks WHERE id = ?", (task_id,)
-        ).fetchone() is None:
-            raise KeyError(f"Task not found: {task_id}")
-        counts: dict[str, int] = {"interview_tasks": 1}
-        for table in (
-            "interview_sources",
-            "interview_experiences",
-            "interview_questions",
-            "interview_answers",
-            "interview_evaluations",
-            "interview_reports",
-            "interview_audit",
-        ):
-            counts[table] = self.conn.execute(
-                f"SELECT count(*) FROM {table} WHERE task_id = ?", (task_id,)
-            ).fetchone()[0]
-        self.conn.execute("DELETE FROM interview_audit WHERE task_id = ?", (task_id,))
-        self.conn.execute("DELETE FROM interview_tasks WHERE id = ?", (task_id,))
+        with self._lock:
+            if self.conn.execute(
+                "SELECT id FROM interview_tasks WHERE id = ?", (task_id,)
+            ).fetchone() is None:
+                raise KeyError(f"Task not found: {task_id}")
+            counts: dict[str, int] = {"interview_tasks": 1}
+            for table in (
+                "interview_sources",
+                "interview_experiences",
+                "interview_questions",
+                "interview_answers",
+                "interview_evaluations",
+                "interview_reports",
+                "interview_audit",
+            ):
+                counts[table] = self.conn.execute(
+                    f"SELECT count(*) FROM {table} WHERE task_id = ?", (task_id,)
+                ).fetchone()[0]
+            self.conn.execute("DELETE FROM interview_audit WHERE task_id = ?", (task_id,))
+            self.conn.execute("DELETE FROM interview_tasks WHERE id = ?", (task_id,))
         return counts
 
     def backup_to(self, path: str | Path) -> Path:
@@ -247,39 +254,44 @@ class Database:
 
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        destination = sqlite3.connect(target)
-        try:
-            self.conn.backup(destination)
-        finally:
-            destination.close()
+        with self._lock:
+            destination = sqlite3.connect(target)
+            try:
+                self.conn.backup(destination)
+            finally:
+                destination.close()
         return target
 
     def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT id, target_role, company, city, level, status, updated_at "
-            "FROM interview_tasks ORDER BY updated_at DESC LIMIT ?",
-            (max(1, min(limit, 200)),),
-        ).fetchall()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, target_role, company, city, level, status, updated_at "
+                "FROM interview_tasks ORDER BY updated_at DESC LIMIT ?",
+                (max(1, min(limit, 200)),),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def set_task_status(self, task_id: str, status: str, error: str = "") -> None:
-        self.conn.execute(
-            "UPDATE interview_tasks SET status = ?, error = ?, updated_at = ? WHERE id = ?",
-            (status, error, utc_now(), task_id),
-        )
+        with self._lock:
+            self.conn.execute(
+                "UPDATE interview_tasks SET status = ?, error = ?, updated_at = ? WHERE id = ?",
+                (status, error, utc_now(), task_id),
+            )
 
     def get_sources(self, task_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT * FROM interview_sources WHERE task_id = ? ORDER BY collected_at, id",
-            (task_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM interview_sources WHERE task_id = ? ORDER BY collected_at, id",
+                (task_id,),
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def get_experiences(self, task_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT * FROM interview_experiences WHERE task_id = ? ORDER BY id",
-            (task_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM interview_experiences WHERE task_id = ? ORDER BY id",
+                (task_id,),
+            ).fetchall()
         result = []
         for row in rows:
             item = dict(row)
@@ -289,10 +301,11 @@ class Database:
         return result
 
     def get_questions(self, task_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT * FROM interview_questions WHERE task_id = ? ORDER BY ordinal",
-            (task_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM interview_questions WHERE task_id = ? ORDER BY ordinal",
+                (task_id,),
+            ).fetchall()
         result = []
         for row in rows:
             item = dict(row)
@@ -303,17 +316,19 @@ class Database:
         return result
 
     def get_answer(self, question_id: str) -> dict[str, Any] | None:
-        row = self.conn.execute(
-            "SELECT * FROM interview_answers WHERE question_id = ? ORDER BY version DESC LIMIT 1",
-            (question_id,),
-        ).fetchone()
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM interview_answers WHERE question_id = ? ORDER BY version DESC LIMIT 1",
+                (question_id,),
+            ).fetchone()
         return dict(row) if row else None
 
     def get_evaluations(self, task_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT * FROM interview_evaluations WHERE task_id = ? ORDER BY created_at, id",
-            (task_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM interview_evaluations WHERE task_id = ? ORDER BY created_at, id",
+                (task_id,),
+            ).fetchall()
         result = []
         for row in rows:
             item = dict(row)
@@ -325,9 +340,10 @@ class Database:
         return result
 
     def get_report(self, task_id: str) -> dict[str, Any] | None:
-        row = self.conn.execute(
-            "SELECT * FROM interview_reports WHERE task_id = ?", (task_id,)
-        ).fetchone()
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM interview_reports WHERE task_id = ?", (task_id,)
+            ).fetchone()
         if row is None:
             return None
         item = dict(row)
@@ -342,4 +358,28 @@ class Database:
             item[output_key] = loads(item.pop(json_key), default)
         item["used_ai"] = bool(item["used_ai"])
         return item
+
+    def task_counts(self, task_id: str) -> dict[str, int]:
+        """Progress counters for UI dashboards."""
+
+        with self._lock:
+            sources = self.conn.execute(
+                "SELECT count(*) FROM interview_sources WHERE task_id = ?", (task_id,)
+            ).fetchone()[0]
+            questions = self.conn.execute(
+                "SELECT count(*) FROM interview_questions WHERE task_id = ?", (task_id,)
+            ).fetchone()[0]
+            answered = self.conn.execute(
+                "SELECT count(*) FROM interview_questions WHERE task_id = ? AND status IN ('answered','evaluated','reviewed','skipped')",
+                (task_id,),
+            ).fetchone()[0]
+            evaluated = self.conn.execute(
+                "SELECT count(*) FROM interview_evaluations WHERE task_id = ?", (task_id,)
+            ).fetchone()[0]
+        return {
+            "sources": sources,
+            "questions": questions,
+            "resolved": answered,
+            "evaluated": evaluated,
+        }
 
