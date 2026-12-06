@@ -124,6 +124,28 @@ class NowcoderToolTests(unittest.TestCase):
         self.assertTrue(search["ok"])
         self.assertEqual(search["candidates"][0]["url"], self.url)
 
+    def test_job_parse_dispatch_and_errors(self):
+        from unittest import mock
+
+        from src.interview_coach.connectors.jobs import JobParseError, JobPosting
+
+        posting = JobPosting(
+            platform="boss", url="u", title="T", company="C", city="", salary="",
+            experience="", education="", jd="JD",
+        )
+        with mock.patch("src.interview_coach.agent_api.parse_job_url", return_value=posting):
+            result = self.api.job_parse({"url": "https://www.zhipin.com/job_detail/1.html"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["posting"]["title"], "T")
+        self.assertIn("task_apply", result["next_action"])
+        with mock.patch(
+            "src.interview_coach.agent_api.parse_job_url",
+            side_effect=JobParseError("captcha", "验证码"),
+        ):
+            result = self.api.job_parse({"url": "https://x/y"})
+        self.assertEqual(result["error_type"], "captcha")
+        self.assertEqual(self.api.job_parse({})["error_type"], "invalid_params")
+
 
 if __name__ == "__main__":
     unittest.main()

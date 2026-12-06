@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from ..collection import NowcoderCollectionService, browser_error_payload
 from ..config import AIConfig, default_backup_path
+from ..connectors.jobs import job_error_payload, parse_job_url
 from ..state import InvalidTransition
 from ..workflow import InterviewWorkflow
 from .operations import OperationRunner
@@ -186,6 +188,23 @@ def build_app(
             raise ApiError(502, payload.get("error", str(exc)), payload.get("error_type", "nowcoder_error"), **{
                 key: value for key, value in payload.items() if key in ("login_url", "hint")
             }) from exc
+
+    @app.route("POST", "/api/jobs/parse")
+    def job_parse(req: Request) -> dict[str, Any]:
+        url = str(req.param("url", "") or "").strip()
+        if not url:
+            raise ApiError(400, "url is required", "invalid_params")
+        try:
+            posting = parse_job_url(url)
+        except Exception as exc:  # noqa: BLE001 - mapped to structured error
+            payload = job_error_payload(exc)
+            raise ApiError(
+                400 if payload.get("error_type") == "invalid_url" else 502,
+                payload.get("error", str(exc)),
+                payload.get("error_type", "unexpected_error"),
+                **{key: value for key, value in payload.items() if key in ("hint",)},
+            ) from exc
+        return {"ok": True, "posting": asdict(posting)}
 
     # -- long operations ---------------------------------------------------
 

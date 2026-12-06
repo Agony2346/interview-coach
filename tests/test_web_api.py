@@ -3,10 +3,12 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from fake_browser import FakeBrowserRuntimeClient
 from src.interview_coach.collection import NowcoderCollectionService
 from src.interview_coach.config import AIConfig
+from src.interview_coach.connectors.jobs import JobParseError, JobPosting
 from src.interview_coach.connectors.nowcoder import NowcoderConnector
 from src.interview_coach.web.api import build_app, mask_secret
 from src.interview_coach.web.operations import OperationRunner
@@ -201,6 +203,32 @@ class WebApiTests(unittest.TestCase):
         status, data = call(self.app, "GET", "/api/nowcoder/status")
         self.assertEqual(status, 200)
         self.assertTrue(data["runtime"]["running"])
+
+    # -- job URL parsing --------------------------------------------------------
+
+    def test_job_parse_endpoint_returns_posting(self):
+        posting = JobPosting(
+            platform="boss", url="https://www.zhipin.com/job_detail/1.html",
+            title="后端工程师", company="示例科技", city="北京", salary="15-25K",
+            experience="3年", education="本科", jd="职责",
+        )
+        with mock.patch("src.interview_coach.web.api.parse_job_url", return_value=posting):
+            status, data = call(self.app, "POST", "/api/jobs/parse", {"url": "https://www.zhipin.com/job_detail/1.html"})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["posting"]["title"], "后端工程师")
+
+    def test_job_parse_structured_errors(self):
+        status, data = call(self.app, "POST", "/api/jobs/parse", {})
+        self.assertEqual(status, 400)
+        self.assertEqual(data["error_type"], "invalid_params")
+        with mock.patch(
+            "src.interview_coach.web.api.parse_job_url",
+            side_effect=JobParseError("login_required", "需要登录", hint="请手动登录"),
+        ):
+            status, data = call(self.app, "POST", "/api/jobs/parse", {"url": "https://x/y"})
+        self.assertEqual(status, 502)
+        self.assertEqual(data["error_type"], "login_required")
+        self.assertEqual(data["hint"], "请手动登录")
 
 
 if __name__ == "__main__":

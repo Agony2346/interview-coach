@@ -72,6 +72,14 @@ D:\Interview\data\reports\task_20261202xxxxxxxx_xxxxxxxx.md
 
 命令返回 `id`。后续命令使用该 `task_id`。
 
+也可以从招聘平台粘贴职位链接自动填充（BOSS直聘 / 智联 / 51job / 猎聘的网页版职位详情页）：
+
+```powershell
+.\run.ps1 job parse "https://www.zhipin.com/job_detail/xxxx.html?securityId=..."
+```
+
+解析结果为公司/职位/城市/薪资/学历经验/JD 的结构化 JSON。Web 工作台的创建对话框里有「解析填充」按钮，核对字段后确认创建。
+
 ### 2. 导入面经
 
 ```powershell

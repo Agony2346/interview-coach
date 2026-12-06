@@ -132,3 +132,16 @@ export interface AiConfigView {
   timeout_seconds: number
   retries: number
 }
+
+export interface JobPosting {
+  platform: string
+  url: string
+  title: string
+  company: string
+  city: string
+  salary: string
+  experience: string
+  education: string
+  jd: string
+  warnings: string[]
+}

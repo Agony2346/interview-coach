@@ -1,6 +1,7 @@
 import type {
   AiConfigView,
   Evaluation,
+  JobPosting,
   NowcoderStatus,
   OpsState,
   OpSnapshot,
@@ -58,6 +59,7 @@ export const api = {
   nowcoderStatus: () => request<NowcoderStatus>('GET', '/api/nowcoder/status'),
   aiConfig: () => request<{ config: AiConfigView }>('GET', '/api/config/ai'),
 
+  jobParse: (url: string) => request<{ posting: JobPosting }>('POST', '/api/jobs/parse', { url }),
   previewTask: (body: Record<string, unknown>) =>
     request<{ ok: boolean; errors: string[]; preview: Record<string, unknown> }>('POST', '/api/tasks/preview', body),
   createTask: (body: Record<string, unknown>) =>

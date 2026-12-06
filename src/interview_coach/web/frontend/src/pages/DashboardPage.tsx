@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Link2, Plus, Wand2 } from 'lucide-react'
 import { api } from '@/lib/api'
-import type { Task } from '@/lib/types'
+import type { JobPosting, Task } from '@/lib/types'
 import { usePoll } from '@/hooks/usePoll'
 import { useOperations } from '@/hooks/useOperations'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Dialog } from '@/components/ui/dialog'
 import { Input, Textarea } from '@/components/ui/input'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -21,6 +22,34 @@ export default function DashboardPage() {
   const [form, setForm] = useState({ target_role: '', company: '', jd: '', difficulty: 'medium', question_count: 8 })
   const [previewErrors, setPreviewErrors] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
+  const [jobUrl, setJobUrl] = useState('')
+  const [parsing, setParsing] = useState(false)
+  const [posting, setPosting] = useState<JobPosting | null>(null)
+
+  const composeJd = (p: JobPosting) => {
+    const meta = [p.company, p.city, p.salary, p.experience, p.education].filter(Boolean).join('｜')
+    return `【职位】${p.title}\n【公司】${meta}\n\n${p.jd}`
+  }
+
+  const parseJob = async () => {
+    setParsing(true)
+    setPreviewErrors([])
+    try {
+      const { posting: parsed } = await api.jobParse(jobUrl.trim())
+      setPosting(parsed)
+      setForm((current) => ({
+        ...current,
+        target_role: parsed.title || current.target_role,
+        company: parsed.company || current.company,
+        jd: composeJd(parsed),
+      }))
+    } catch (err) {
+      setPosting(null)
+      setPreviewErrors([err instanceof Error ? err.message : String(err)])
+    } finally {
+      setParsing(false)
+    }
+  }
 
   const create = async () => {
     setCreating(true)
@@ -81,6 +110,36 @@ export default function DashboardPage() {
 
       <Dialog open={open} onClose={() => setOpen(false)} title="新建面试训练任务">
         <div className="space-y-4">
+          <div className="rounded-md border border-border bg-muted/40 p-3">
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-medium">
+              <Link2 className="h-4 w-4" /> 从招聘平台粘贴职位链接（BOSS / 智联 / 51job / 猎聘）
+            </label>
+            <div className="flex gap-2">
+              <Input
+                value={jobUrl}
+                onChange={(event) => setJobUrl(event.target.value)}
+                placeholder="https://www.zhipin.com/job_detail/..."
+              />
+              <Button variant="secondary" onClick={parseJob} disabled={parsing || !jobUrl.trim()}>
+                <Wand2 className="h-4 w-4" />
+                {parsing ? '解析中…' : '解析填充'}
+              </Button>
+            </div>
+            {posting && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge variant="muted">{posting.platform}</Badge>
+                {[posting.city, posting.salary, posting.experience, posting.education]
+                  .filter(Boolean)
+                  .map((value) => (
+                    <Badge key={value} variant="default">{value}</Badge>
+                  ))}
+                {posting.warnings.map((warning) => (
+                  <Badge key={warning} variant="warning">{warning}</Badge>
+                ))}
+                <span className="text-xs text-muted-foreground">已填入表单，请核对后确认创建</span>
+              </div>
+            )}
+          </div>
           <div>
             <label className="mb-1 block text-sm font-medium">目标职位 *</label>
             <Input

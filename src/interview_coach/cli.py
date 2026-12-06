@@ -106,6 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
     web.add_argument("--port", type=int, default=8800)
     web.add_argument("--no-open", action="store_true", help="Do not open the browser automatically")
 
+    job = sub.add_parser("job", help="Parse job-detail URLs from BOSS/Zhaopin/51job/Liepin")
+    jobsub = job.add_subparsers(dest="job_command", required=True)
+    jobparse = jobsub.add_parser("parse", help="Parse a job URL into task form fields")
+    jobparse.add_argument("url")
+
     nowcoder = sub.add_parser("nowcoder", help="Collect interview experiences from Nowcoder via the dedicated browser")
     nowsub = nowcoder.add_subparsers(dest="nowcoder_command", required=True)
     nowsub.add_parser("status", help="Probe the browser runtime and Nowcoder login state")
@@ -223,6 +228,19 @@ def main(argv: list[str] | None = None) -> int:
                 _json(data)
         elif args.command == "tasks":
             _json(workflow.db.list_tasks())
+        elif args.command == "job":
+            from dataclasses import asdict
+
+            from .connectors.jobs import job_error_payload, parse_job_url
+
+            try:
+                if args.job_command == "parse":
+                    _json({"ok": True, "posting": asdict(parse_job_url(args.url))})
+                    return 0
+                raise ValueError(f"Unknown job command: {args.job_command}")
+            except Exception as exc:
+                _json(job_error_payload(exc))
+                return 2
         elif args.command == "web":
             from .web.server import run_server
 

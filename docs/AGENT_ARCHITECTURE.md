@@ -107,6 +107,7 @@ BrowserRuntimeClient          # Python 侧 HTTP 客户端
 browser_execution()           # 跨进程文件锁：同一时间只有一个操作控制浏览器
 NowcoderConnector             # 登录检测、搜索、正文提取（仅公开 /discuss/ 页）
 NowcoderCollectionService     # 状态/登录/搜索/采集编排，产出 import_sources 条目
+connectors/jobs/              # 职位链接解析：BOSS/智联/51job/猎聘详情页 → 表单字段
 ```
 
 约束：登录由用户手动完成；登录标签页与自动化标签页分离；采集必须 `confirm=true`；来源入库带 `rights_note`；任务状态不在 `draft/sourcing/sources_ready` 时禁止导入。

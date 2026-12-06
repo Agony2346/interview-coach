@@ -21,6 +21,7 @@ Agent Tool API 是外部 Agent 使用本地面试工作流的窄 JSON 契约。C
 | `nowcoder_login_open` | 打开牛客登录页 | 只能用户手动登录 |
 | `nowcoder_search` | 预览牛客讨论候选 | 不落库，仅预览 |
 | `nowcoder_collect` | 采集牛客讨论到任务 | 必须 `confirm=true`，仅限用户授权的公开 `/discuss/` 页 |
+| `job_parse` | 解析职位链接为表单字段 | 只读一页公开职位页；结果须用户核对后才 `task_apply` |
 | `blueprint_prepare` | 生成题单 | 不开始面试 |
 | `blueprint_read` | 读取题单 | 等待确认 |
 | `blueprint_approve` | 确认题单并开始 | 必须 `confirm=true` |
@@ -107,6 +108,14 @@ API 不提供“生成用户答案”“自动回答”或“伪造完成”工�
 ```
 
 `urls` 与 `query` 二选一。采集结果返回 `saved / requested / duplicates / rejected / failed`，重复内容按哈希去重并计入 `duplicates`。
+
+## 职位链接解析
+
+```json
+{"url": "https://www.zhipin.com/job_detail/xxxx.html?securityId=..."}
+```
+
+返回 `posting`（platform/title/company/city/salary/experience/education/jd/warnings）。支持 BOSS直聘、智联、51job、猎聘的网页版职位详情链接；解析结果必须给用户核对后再创建任务。错误 `error_type` 同上表，另有 `captcha`（不绕过，稍后重试）。
 
 ## 错误格式
 
