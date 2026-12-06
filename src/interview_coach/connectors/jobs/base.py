@@ -23,9 +23,12 @@ _PUA_CHARS = re.compile("[-]")
 EXPERIENCE_RE = re.compile(r"(\d+\s*[-~～]?\s*\d*\s*年|经验不限|应届生?|无需经验)")
 EDUCATION_RE = re.compile(r"(博士|硕士|本科|大专|中专|高中|不限)")
 SALARY_RE = re.compile(
-    r"(\d+(?:\.\d+)?\s*[-~～]\s*\d+(?:\.\d+)?\s*[Kk千万元]?\s*(?:·\s*\d+\s*薪)?"
+    r"(\d+(?:\.\d+)?\s*[-~～]\s*\d+(?:\.\d+)?\s*[Kk千万元]\s*(?:·\s*\d+\s*薪)?"
     r"|\d+(?:\.\d+)?\s*[Kk千万]|面议|薪资面议)"
 )
+
+# City fields sometimes carry the whole tag row ("潍坊 寿光市 3-5年 大专"); cut at exp/edu.
+_CITY_CUT_RE = re.compile(r"\s+(?=(?:\d+\s*[-~～]?\s*\d*\s*年|经验|应届|本科|硕士|博士|大专|中专|高中|不限))")
 
 _BOILERPLATE_RE = re.compile(
     r"(\[岗位职责\]|来自\s*(BOSS直聘|智联招聘|前程无忧|51job|猎聘).*|本职位信息来源于.*)"
@@ -108,6 +111,10 @@ def normalize_fields(raw: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
     if fields["salary"] and _PUA_CHARS.search(fields["salary"]):
         fields["salary"] = ""
         warnings.append("salary_obfuscated")
+    if fields["salary"] and not any(ch.isdigit() for ch in fields["salary"]) and "面议" not in fields["salary"]:
+        # Residual unit words like "元" with the digits stripped by font obfuscation.
+        fields["salary"] = ""
+        warnings.append("salary_obfuscated")
     if not fields["experience"] or not fields["education"]:
         tag_experience, tag_education = split_tags(fields["tags_raw"] or fields["jd"][:400])
         fields["experience"] = fields["experience"] or tag_experience
@@ -116,6 +123,7 @@ def normalize_fields(raw: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
         match = SALARY_RE.search(fields["tags_raw"] or fields["jd"][:400])
         if match:
             fields["salary"] = re.sub(r"\s+", "", match.group(0))
+    fields["city"] = _CITY_CUT_RE.split(fields["city"], maxsplit=1)[0].strip()
     fields["jd"] = clean_jd(fields["jd"])
     return fields, warnings
 
@@ -269,7 +277,7 @@ class JobUrlParser:
 
     def _open_and_eval(self, url: str, script: str) -> Any:
         try:
-            target_id = self._ensure_target()
+            target_id = self._ensure_target(url)
             self.client.navigate(target_id, url)
             return self.client.evaluate(target_id, script)
         except BrowserRuntimeError:
@@ -279,14 +287,15 @@ class JobUrlParser:
                     self.client.close(stale)
                 except Exception:
                     pass
-            target_id = self._ensure_target()
+            target_id = self._ensure_target(url)
             self.client.navigate(target_id, url)
             return self.client.evaluate(target_id, script)
 
-    def _ensure_target(self) -> str:
+    def _ensure_target(self, url: str) -> str:
         if self.target_id:
             return self.target_id
-        self.target_id = self.client.new_tab("about:blank", background=False)
+        # The runtime only accepts http(s) URLs, so open the target page directly.
+        self.target_id = self.client.new_tab(url, background=False)
         return self.target_id
 
     def _to_posting(self, platform: str, url: str, data: dict[str, Any], warnings: list[str]) -> JobPosting:
