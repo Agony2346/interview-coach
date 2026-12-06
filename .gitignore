@@ -9,6 +9,9 @@ data/reports/*.json
 data/browser-profile/
 data/backups/
 data/exports/
+data/*.png
+src/interview_coach/web/frontend/node_modules/
+src/interview_coach/web/frontend/dist/
 .env
 .interview-ai.json
 

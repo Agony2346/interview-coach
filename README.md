@@ -46,6 +46,16 @@ cd D:\Interview
 D:\Interview\data\reports\task_20261202xxxxxxxx_xxxxxxxx.md
 ```
 
+### Web 工作台（推荐）
+
+```powershell
+.\run.ps1 web
+```
+
+浏览器自动打开 `http://127.0.0.1:8800`，可在页面里完成全流程：创建任务、导入/采集面经、题单审查确认、逐题作答、查看带图表的评分报告、备份与删除数据。
+
+> 首次使用需构建前端：`cd src\interview_coach\web\frontend; npm ci; npm run build`（服务启动时会检测并提示）。
+
 运行测试：
 
 ```powershell
@@ -204,10 +214,11 @@ src/interview_coach/
   collection.py  # 牛客采集服务（状态/登录/搜索/采集）
   agent_api.py   # 窄 Agent Tool API
   cli.py         # 命令行入口
+  web/           # 本地 Web 工作台（stdlib WSGI 服务 + React 前端）
   browser/       # 本地 Chrome/CDP 桥接运行时与浏览器独占锁
   connectors/    # 牛客网连接器（用户会话、公开讨论页）
 scripts/windows/ # 专用 Chrome + Browser Runtime 启动脚本
-tests/           # 状态、来源、采集、闭环和边界测试
+tests/           # 状态、来源、采集、Web、闭环和边界测试
 examples/        # JD、面经和示例回答
 docs/            # 架构与接口文档
 ```

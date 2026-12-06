@@ -153,8 +153,7 @@ def build_app(
     def blueprint_approve(req: Request, task_id: str) -> dict[str, Any]:
         if req.param("confirm") is not True:
             raise ApiError(409, "confirm=true is required after the user approves the blueprint", "confirmation_required")
-        result = workflow.approve_blueprint(task_id)
-        return {"ok": True, **result}
+        return {"ok": True, "question": workflow.approve_blueprint(task_id)}
 
     @app.route("POST", "/api/tasks/{task_id}/skip")
     def question_skip(_req: Request, task_id: str) -> dict[str, Any]:

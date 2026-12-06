@@ -265,7 +265,7 @@ class Database:
     def list_tasks(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._lock:
             rows = self.conn.execute(
-                "SELECT id, target_role, company, city, level, status, updated_at "
+                "SELECT id, target_role, company, city, level, difficulty, question_count, status, updated_at "
                 "FROM interview_tasks ORDER BY updated_at DESC LIMIT ?",
                 (max(1, min(limit, 200)),),
             ).fetchall()

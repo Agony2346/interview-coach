@@ -502,7 +502,11 @@ class InterviewAI:
         def strings(value: Any, default: list[str]) -> list[str]:
             return [_text(x, 300) for x in value if _text(x, 300)][:20] if isinstance(value, list) else default
 
-        role_fit = _text(payload.get("role_fit"), 300)
+        role_fit_raw = payload.get("role_fit")
+        if isinstance(role_fit_raw, dict):
+            # Some models return {"score": N, "summary": "..."} — keep the prose.
+            role_fit_raw = role_fit_raw.get("summary") or role_fit_raw.get("fit") or role_fit_raw.get("text") or ""
+        role_fit = _text(role_fit_raw, 300)
         if not role_fit or role_fit.replace(".", "", 1).isdigit():
             role_fit = fallback_report["role_fit"]
         result = {

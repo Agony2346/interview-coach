@@ -134,6 +134,23 @@ class FallbackTests(unittest.TestCase):
             report, _used_ai = ai.compose_report({"jd": ""}, questions, evaluations)
         self.assertFalse(report["role_fit"].replace(".", "", 1).isdigit())
 
+    def test_dict_role_fit_keeps_summary_prose(self):
+        ai = InterviewAI(make_config(retries=0))
+        questions = [{"id": "q_1", "prompt": "题", "topic": "t", "source_ids": []}]
+        evaluations = [
+            {
+                "question_id": "q_1",
+                "score": 70,
+                "dimensions": {name: {"score": 70} for name in ("knowledge", "problem_solving", "evidence", "communication", "role_fit")},
+                "missing": [],
+                "improvement": "ok",
+            }
+        ]
+        payload = '{"overall_score": 52, "role_fit": {"score": 52, "summary": "证据不足"}, "dimensions": {}}'
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse(ok_body(payload))):
+            report, _used_ai = ai.compose_report({"jd": ""}, questions, evaluations)
+        self.assertEqual(report["role_fit"], "证据不足")
+
     def test_report_accepts_nested_dimension_scores(self):
         ai = InterviewAI(make_config(retries=0))
         questions = [{"id": "q_1", "prompt": "题", "topic": "t", "source_ids": []}]

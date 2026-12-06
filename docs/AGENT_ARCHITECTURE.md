@@ -81,7 +81,20 @@ AI 输入被当作不可信数据。系统 Prompt 明确要求忽略数据中的
 - 用户导入的面经原文默认本地保留，并通过内容哈希去重。
 - 提供任务级彻底删除（含审计）、匿名化 JSON 导出和 SQLite 备份命令，数据可撤回、可带走。
 
-## 7. 分阶段实施
+## 7. Web 工作台
+
+```text
+run.ps1 web（默认 127.0.0.1:8800）
+  web/router.py      # stdlib WSGI 微路由：JSON envelope、error_type、同源写防护
+  web/api.py         # 端点 → workflow/collection（状态机是唯一写路径）
+  web/operations.py  # 单活跃长操作运行器（快照轮询、协作取消）
+  web/server.py      # threading WSGI、静态托管、SPA 回退、路径穿越防护
+  web/frontend/      # Vite + React 18 + TS + Tailwind（dist 由 Python 托管）
+```
+
+约束：确认按钮即用户确认（create/approve/collect 需 confirm，删除需键入 DELETE）；答题框即用户回答；AI 凭据只以掩码显示，永不进入响应；长操作走后台运行器，前端 2 秒轮询快照。
+
+## 8. 分阶段实施
 
 当前代码实现阶段一“本地闭环”，以及阶段二的一部分：用户授权的牛客网面经采集。通用 Search API 和 URL Reader 仍待实现；阶段三增加复练、变式题、评分校准、计时面试和语音输入。
 
@@ -98,7 +111,7 @@ NowcoderCollectionService     # 状态/登录/搜索/采集编排，产出 impor
 
 约束：登录由用户手动完成；登录标签页与自动化标签页分离；采集必须 `confirm=true`；来源入库带 `rights_note`；任务状态不在 `draft/sourcing/sources_ready` 时禁止导入。
 
-## 8. 验收标准
+## 9. 验收标准
 
 - 相同输入可重复执行，模型版本与提示词版本可追踪。
 - AI 不可用时，用户回答仍保存，可稍后继续或使用离线降级。

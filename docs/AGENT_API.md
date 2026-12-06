@@ -6,6 +6,8 @@ Agent Tool API 是外部 Agent 使用本地面试工作流的窄 JSON 契约。C
 .\run.ps1 agent-call <tool> --params '{"key":"value"}'
 ```
 
+> Web 工作台（`run.ps1 web`）是面向用户的人机界面，能力上是本接口的超集（含可视化报告与数据管理），共享同一套确认闸门与「回答只能来自用户」的边界；本接口保持 LLM 专用、最小暴露。
+
 ## 工具清单
 
 | 工具 | 用途 | 人工边界 |
