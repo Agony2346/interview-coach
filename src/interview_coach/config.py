@@ -76,3 +76,33 @@ def default_backup_path(root: Path | None = None) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     return path / f"interview_coach_{stamp}.db"
 
+
+ENV_FILE_KEYS = {
+    "mode": "INTERVIEW_AI_MODE",
+    "base_url": "INTERVIEW_AI_BASE_URL",
+    "api_key": "INTERVIEW_AI_API_KEY",
+    "model": "INTERVIEW_AI_MODEL",
+    "timeout_seconds": "INTERVIEW_AI_TIMEOUT",
+    "retries": "INTERVIEW_AI_RETRIES",
+}
+
+
+def write_env(root: Path | None, updates: dict[str, str]) -> Path:
+    """Update AI settings in the local .env, preserving unrelated lines."""
+
+    path = (root or Path.cwd()) / ".env"
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.is_file() else []
+    remaining = dict(updates)
+    output: list[str] = []
+    for line in lines:
+        key = line.partition("=")[0].strip()
+        field = next((name for name, env_key in ENV_FILE_KEYS.items() if key == env_key), None)
+        if field is not None and field in remaining:
+            output.append(f"{ENV_FILE_KEYS[field]}={remaining.pop(field)}")
+        else:
+            output.append(line)
+    for field, value in remaining.items():
+        output.append(f"{ENV_FILE_KEYS[field]}={value}")
+    path.write_text("\n".join(output) + "\n", encoding="utf-8")
+    return path
+

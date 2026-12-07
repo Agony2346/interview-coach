@@ -308,6 +308,71 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(data["error_type"], "invalid_params")
 
+    # -- polish: counts, blueprint regeneration, AI config UI ------------------------
+
+    def test_state_includes_task_counts(self):
+        task = self.create_task()
+        call(self.app, "POST", "/api/ops/import", {"task_id": task["id"], "sources": [{"text": "Q1. 测试问题？"}]})
+        self.wait_op()
+        _status, state = call(self.app, "GET", "/api/state")
+        entry = next(item for item in state["tasks"] if item["id"] == task["id"])
+        self.assertEqual(entry["counts"]["sources"], 1)
+        self.assertEqual(entry["counts"]["questions"], 0)
+
+    def test_blueprint_can_be_regenerated(self):
+        task = self.create_task()
+        call(self.app, "POST", "/api/ops/import", {"task_id": task["id"], "sources": [{"text": "Q1. 测试问题？"}]})
+        self.wait_op()
+        call(self.app, "POST", "/api/ops/prepare", {"task_id": task["id"]})
+        self.wait_op()
+        call(self.app, "POST", "/api/ops/prepare", {"task_id": task["id"]})  # regenerate from blueprint_ready
+        op = self.wait_op()
+        self.assertEqual(op["status"], "succeeded")
+
+    def test_ai_config_write_and_masked_key_preservation(self):
+        workflow = InterviewWorkflow(
+            root=Path(self.temp.name) / "cfg",
+            ai_config=AIConfig(
+                mode="openai-compatible",
+                base_url="http://provider.test/v1",
+                api_key="sk-secret-12345678",
+                model="demo",
+            ),
+        )
+        try:
+            app = build_app(workflow, NowcoderCollectionService(workflow), OperationRunner())
+            # Posting back the mask keeps the existing key.
+            status, data = call(
+                app, "POST", "/api/config/ai",
+                {"mode": "openai-compatible", "base_url": "http://provider.test/v1", "model": "demo2", "api_key": "sk-s***5678"},
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn("sk-secret", json.dumps(data))
+            self.assertEqual(workflow.ai.config.api_key, "sk-secret-12345678")
+            self.assertEqual(workflow.ai.config.model, "demo2")
+            env_text = (Path(self.temp.name) / "cfg" / ".env").read_text(encoding="utf-8")
+            self.assertIn("INTERVIEW_AI_API_KEY=sk-secret-12345678", env_text)
+            self.assertIn("INTERVIEW_AI_MODEL=demo2", env_text)
+            # A brand-new key replaces it.
+            status, _data = call(
+                app, "POST", "/api/config/ai",
+                {"mode": "openai-compatible", "base_url": "http://provider.test/v1", "model": "demo2", "api_key": "sk-new-key-87654321"},
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(workflow.ai.config.api_key, "sk-new-key-87654321")
+            # Missing fields for openai mode are rejected.
+            status, data = call(app, "POST", "/api/config/ai", {"mode": "openai-compatible", "base_url": "", "model": "", "api_key": ""})
+            self.assertEqual(status, 400)
+            self.assertEqual(data["error_type"], "invalid_params")
+        finally:
+            workflow.close()
+
+    def test_ai_config_test_offline_message(self):
+        status, data = call(self.app, "POST", "/api/config/ai/test", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+        self.assertIn("offline", data["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -318,6 +318,11 @@ export default function TaskDetailPage() {
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">请审查题单。确认后才会开始面试——这是不可跳过的人工闸门。</p>
           <BlueprintReview questions={questions} />
+          <div className="flex justify-end">
+            <Button variant="outline" disabled={running} onClick={() => runOp(() => api.opPrepare(taskId))}>
+              对题单不满意？重新生成
+            </Button>
+          </div>
           <ConfirmBar
             description="确认题单并开始面试？开始后将一次展示一道题。"
             confirmLabel="确认题单，开始面试"

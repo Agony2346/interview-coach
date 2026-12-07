@@ -177,7 +177,7 @@ class InterviewWorkflow:
 
     def prepare_blueprint(self, task_id: str) -> dict[str, Any]:
         task = self.db.get_task(task_id)
-        if task["status"] not in {"draft", "sources_ready"}:
+        if task["status"] not in {"draft", "sources_ready", "blueprint_ready"}:
             raise InvalidTransition(f"Cannot prepare blueprint while task is {task['status']}")
         experiences = self.db.get_experiences(task_id)
         payload, used_ai = self.ai.generate_blueprint(task, experiences, task["question_count"])

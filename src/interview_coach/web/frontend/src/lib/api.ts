@@ -58,6 +58,10 @@ export const api = {
   reportMdUrl: (id: string) => `/api/tasks/${id}/report.md`,
   nowcoderStatus: () => request<NowcoderStatus>('GET', '/api/nowcoder/status'),
   aiConfig: () => request<{ config: AiConfigView }>('GET', '/api/config/ai'),
+  saveAiConfig: (body: Record<string, unknown>) =>
+    request<{ config: AiConfigView }>('POST', '/api/config/ai', body),
+  testAiConfig: (body: Record<string, unknown>) =>
+    request<{ message: string }>('POST', '/api/config/ai/test', body),
 
   jobParse: (url: string) => request<{ posting: JobPosting }>('POST', '/api/jobs/parse', { url }),
   previewTask: (body: Record<string, unknown>) =>

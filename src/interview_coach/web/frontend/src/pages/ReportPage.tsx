@@ -38,11 +38,14 @@ export default function ReportPage() {
 
   const questionData = (report.review ?? [])
     .filter((item) => showSkipped || item.score > 0)
-    .map((item, index) => ({
-      name: `第${index + 1}题`,
-      score: item.score,
-      skipped: item.score === 0 && (item.missing ?? []).some((m) => m.includes('跳过')),
-    }))
+    .map((item, index) => {
+      const skipped = item.score === 0 && (item.missing ?? []).some((m) => m.includes('跳过'))
+      return {
+        name: `第${index + 1}题${skipped ? '(跳过)' : ''}`,
+        score: item.score,
+        skipped,
+      }
+    })
 
   return (
     <div>

@@ -14,6 +14,7 @@ export interface Task {
   error: string
   created_at: string
   updated_at: string
+  counts?: TaskCounts
 }
 
 export interface TaskCounts {
@@ -129,6 +130,7 @@ export interface AiConfigView {
   model: string
   base_url: string
   api_key_masked: string
+  has_api_key?: boolean
   timeout_seconds: number
   retries: number
 }

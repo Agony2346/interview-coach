@@ -5,13 +5,53 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
+from ..ai import InterviewAI, OpenAICompatibleClient
 from ..collection import MAX_COLLECT_URLS, NowcoderCollectionService, browser_error_payload
-from ..config import AIConfig, default_backup_path
+from ..config import AIConfig, default_backup_path, write_env
 from ..connectors.jobs import job_error_payload, parse_job_url
 from ..state import InvalidTransition
 from ..workflow import InterviewWorkflow
 from .operations import OperationRunner
 from .router import ApiError, Request, Response, Router
+
+
+def _ai_config_view(config: AIConfig) -> dict[str, Any]:
+    return {
+        "mode": config.mode,
+        "model": config.model,
+        "base_url": config.base_url,
+        "api_key_masked": mask_secret(config.api_key),
+        "has_api_key": bool(config.api_key),
+        "timeout_seconds": config.timeout_seconds,
+        "retries": config.retries,
+    }
+
+
+def _resolve_ai_config(req: Request, current: AIConfig) -> AIConfig:
+    """Build a config from the request; posting back the mask keeps the key."""
+
+    mode = str(req.param("mode", current.mode) or "").strip().lower()
+    if mode not in ("offline", "openai-compatible"):
+        raise ApiError(400, "mode must be offline or openai-compatible", "invalid_params")
+    raw_key = str(req.param("api_key", "") or "").strip()
+    masked_like = not raw_key or raw_key == mask_secret(current.api_key) or set(raw_key) <= {"*"}
+    api_key = current.api_key if masked_like else raw_key
+    try:
+        timeout = int(req.param("timeout_seconds", current.timeout_seconds))
+        retries = max(0, int(req.param("retries", current.retries)))
+    except (TypeError, ValueError):
+        raise ApiError(400, "timeout_seconds and retries must be integers", "invalid_params")
+    config = AIConfig(
+        mode=mode,
+        base_url=str(req.param("base_url", current.base_url) or "").strip().rstrip("/"),
+        api_key=api_key,
+        model=str(req.param("model", current.model) or "").strip(),
+        timeout_seconds=timeout,
+        retries=retries,
+    )
+    if config.mode == "openai-compatible" and (not config.base_url or not config.model or not config.api_key):
+        raise ApiError(400, "openai-compatible 模式需要 base_url、model 和 api_key", "invalid_params")
+    return config
 
 
 def mask_secret(value: str) -> str:
@@ -122,18 +162,38 @@ def build_app(
 
     @app.route("GET", "/api/config/ai")
     def ai_config(_req: Request) -> dict[str, Any]:
-        config: AIConfig = workflow.ai.config
-        return {
-            "ok": True,
-            "config": {
+        return {"ok": True, "config": _ai_config_view(workflow.ai.config)}
+
+    @app.route("POST", "/api/config/ai")
+    def ai_config_write(req: Request) -> dict[str, Any]:
+        config = _resolve_ai_config(req, workflow.ai.config)
+        write_env(
+            workflow.root,
+            {
                 "mode": config.mode,
-                "model": config.model,
                 "base_url": config.base_url,
-                "api_key_masked": mask_secret(config.api_key),
-                "timeout_seconds": config.timeout_seconds,
-                "retries": config.retries,
+                "api_key": config.api_key,
+                "model": config.model,
+                "timeout_seconds": str(config.timeout_seconds),
+                "retries": str(config.retries),
             },
-        }
+        )
+        # The running server picks up the new settings immediately.
+        workflow.ai = InterviewAI(config)
+        return {"ok": True, "config": _ai_config_view(config)}
+
+    @app.route("POST", "/api/config/ai/test")
+    def ai_config_test(req: Request) -> dict[str, Any]:
+        config = _resolve_ai_config(req, workflow.ai.config)
+        if config.mode != "openai-compatible":
+            return {"ok": True, "message": "offline 模式使用本地启发式，无需测试连接"}
+        try:
+            OpenAICompatibleClient(config).complete_json(
+                "You are a liveness probe. Return JSON only.", '{"ping": true}'
+            )
+        except Exception as exc:  # noqa: BLE001 - surfaced as a friendly message
+            return {"ok": False, "error": str(exc)[:300]}
+        return {"ok": True, "message": f"连接成功（{config.model}）"}
 
     # -- instant writes (confirm gates) -----------------------------------
 

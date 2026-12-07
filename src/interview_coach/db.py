@@ -269,7 +269,22 @@ class Database:
                 "FROM interview_tasks ORDER BY updated_at DESC LIMIT ?",
                 (max(1, min(limit, 200)),),
             ).fetchall()
-        return [dict(row) for row in rows]
+            tasks = [dict(row) for row in rows]
+            for task in tasks:
+                task["counts"] = {
+                    "sources": self.conn.execute(
+                        "SELECT count(*) FROM interview_sources WHERE task_id = ?", (task["id"],)
+                    ).fetchone()[0],
+                    "questions": self.conn.execute(
+                        "SELECT count(*) FROM interview_questions WHERE task_id = ?", (task["id"],)
+                    ).fetchone()[0],
+                    "resolved": self.conn.execute(
+                        "SELECT count(*) FROM interview_questions WHERE task_id = ? AND status IN "
+                        "('answered','evaluated','reviewed','skipped')",
+                        (task["id"],),
+                    ).fetchone()[0],
+                }
+        return tasks
 
     def set_task_status(self, task_id: str, status: str, error: str = "") -> None:
         with self._lock:

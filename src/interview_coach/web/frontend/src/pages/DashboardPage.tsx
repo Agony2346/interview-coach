@@ -104,7 +104,7 @@ export default function DashboardPage() {
       )}
       <div className="space-y-3">
         {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} />
+          <TaskCard key={task.id} task={task} counts={task.counts} />
         ))}
       </div>
 
