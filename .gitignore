@@ -1,17 +1,38 @@
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
-data/*.db
-data/*.db-*
-data/reports/*.md
-data/reports/*.json
-data/browser-profile/
-data/backups/
-data/exports/
-data/*.png
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local data and private state
+data/**
+!data/.gitkeep
+.env
+.env.*
+!.env.example
+.interview-ai.json
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+
+# Frontend dependencies and build output
 src/interview_coach/web/frontend/node_modules/
 src/interview_coach/web/frontend/dist/
-.env
-.interview-ai.json
+src/interview_coach/web/frontend/.vite/
+*.tsbuildinfo
 
+# Local artifacts
+*.log
+*.png
+*.jpg
+*.jpeg
+*.webm
+*.mp4
+.DS_Store
+Thumbs.db
