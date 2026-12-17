@@ -46,19 +46,15 @@ function MetricCard({
   accent: string
 }) {
   return (
-    <Card className="overflow-hidden">
-      <CardContent className="relative p-5">
-        <div className={`absolute inset-x-0 top-0 h-1 ${accent}`} />
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
-            <div className="mt-3 text-3xl font-semibold tracking-tight">{value}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{note}</div>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-foreground/70">
-            <Icon className="h-5 w-5" />
-          </div>
+    <Card className="relative overflow-hidden">
+      <div className={`absolute inset-x-0 top-0 h-1 ${accent}`} />
+      <CardContent className="flex min-h-[164px] flex-col items-center justify-center px-5 py-7 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-foreground/70">
+          <Icon className="h-5 w-5" />
         </div>
+        <div className="mt-4 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+        <div className="mt-2 text-3xl font-semibold leading-none tracking-tight">{value}</div>
+        <div className="mt-2 max-w-full text-xs leading-5 text-muted-foreground">{note}</div>
       </CardContent>
     </Card>
   )
@@ -258,25 +254,21 @@ export default function DashboardPage() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {quickActions.map(({ to, onClick, icon: Icon, title, text, tone }) => {
             const content = (
-              <Card className="group h-full cursor-pointer transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_14px_36px_rgba(21,35,48,0.08)]">
-                <CardContent className="flex h-full gap-4 p-5">
-                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+              <Card className="group relative h-full cursor-pointer overflow-hidden transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_14px_36px_rgba(21,35,48,0.08)]">
+                <ArrowRight className="absolute right-4 top-4 h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                <CardContent className="flex min-h-[174px] flex-col items-center justify-center px-6 py-7 text-center">
+                  <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${tone}`}>
                     <Icon className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold">{title}</div>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{text}</p>
-                  </div>
+                  <div className="mt-4 text-sm font-semibold">{title}</div>
+                  <p className="mt-2 max-w-[17rem] text-xs leading-5 text-muted-foreground">{text}</p>
                 </CardContent>
               </Card>
             )
             return onClick ? (
-              <button key={title} className="h-full text-left" onClick={onClick}>{content}</button>
+              <button key={title} className="h-full w-full text-center" onClick={onClick}>{content}</button>
             ) : (
-              <Link key={title} to={to} className="h-full">{content}</Link>
+              <Link key={title} to={to} className="block h-full w-full">{content}</Link>
             )
           })}
         </div>
