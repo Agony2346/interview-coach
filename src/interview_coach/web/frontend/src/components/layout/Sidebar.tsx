@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { BarChart3, BookOpen, LayoutDashboard, Settings, Sparkles, Target } from 'lucide-react'
+import { BarChart3, BookOpen, LayoutDashboard, LockKeyhole, Settings, Sparkles, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -11,8 +11,8 @@ const links = [
 
 export function Sidebar() {
   return (
-    <aside className="flex w-full min-w-0 shrink-0 flex-col overflow-hidden bg-[#101b2d] text-slate-300 lg:sticky lg:top-0 lg:h-screen lg:w-64">
-      <div className="relative flex items-center justify-between px-4 pb-4 pt-4 lg:px-6 lg:pb-7 lg:pt-7">
+    <aside className="relative z-40 flex w-full min-w-0 shrink-0 flex-col overflow-hidden bg-[#101b2d] text-slate-300 lg:fixed lg:inset-y-0 lg:left-0 lg:h-screen lg:w-64">
+      <div className="relative flex items-center justify-between px-4 pb-4 pt-4 lg:px-6 lg:pb-6 lg:pt-6">
         <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-teal-400/15 blur-2xl" />
         <div className="relative flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-300 to-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20 lg:h-10 lg:w-10">
@@ -26,8 +26,8 @@ export function Sidebar() {
         <div className="relative lg:hidden"><ThemeToggle /></div>
       </div>
 
-      <div className="hidden px-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 lg:block">Workspace</div>
-      <nav className="grid w-full min-w-0 grid-cols-3 gap-1.5 px-2 pb-3 lg:flex lg:flex-1 lg:flex-col lg:gap-1.5 lg:pb-0">
+      <div className="hidden px-6 pb-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500 lg:block">Workspace</div>
+      <nav className="grid w-full min-w-0 grid-cols-3 gap-1.5 px-2 pb-3 lg:flex lg:flex-col lg:gap-2 lg:px-3 lg:pb-0">
         {links.map(({ to, label, short, hint, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -48,7 +48,8 @@ export function Sidebar() {
                   <Icon className="h-4 w-4" />
                 </span>
                 <span className="min-w-0">
-                  <><span className="block whitespace-nowrap font-medium leading-tight lg:hidden">{short}</span><span className="hidden whitespace-nowrap font-medium leading-tight lg:block">{label}</span></>
+                  <span className="block whitespace-nowrap font-medium leading-tight lg:hidden">{short}</span>
+                  <span className="hidden whitespace-nowrap font-medium leading-tight lg:block">{label}</span>
                   <span className="mt-0.5 hidden truncate text-[11px] text-slate-500 group-hover:text-slate-400 lg:block">{hint}</span>
                 </span>
               </>
@@ -57,16 +58,33 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="mx-4 mb-4 mt-2 hidden rounded-2xl border border-white/10 bg-white/[0.04] p-4 lg:block">
-        <div className="flex items-center gap-2 text-xs font-medium text-teal-200">
-          <Sparkles className="h-3.5 w-3.5" /> 本地优先，关键步骤由你确认
+      <div className="flex-1" />
+
+      <div className="mx-3 mb-3 mt-3 hidden rounded-2xl border border-white/10 bg-white/[0.045] px-4 py-5 lg:block">
+        <div className="flex flex-col items-center text-center">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-300/10 text-teal-200 ring-1 ring-teal-300/15">
+            <LockKeyhole className="h-4 w-4" />
+          </div>
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-teal-100">
+            <Sparkles className="h-3.5 w-3.5" /> 本地优先
+          </div>
+          <p className="mt-2 max-w-[11rem] text-center text-[11px] leading-5 text-slate-400">
+            关键步骤由你确认，回答和报告保存在本机 SQLite。
+          </p>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-          回答、面经和训练报告默认保存在本机 SQLite，不会自动替你做决定。
-        </p>
+        <div className="mt-4 grid grid-cols-2 divide-x divide-white/10 border-t border-white/10 pt-3">
+          <div className="flex flex-col items-center justify-center py-0.5">
+            <span className="text-[10px] text-slate-500">数据存储</span>
+            <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-slate-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> 本地</span>
+          </div>
+          <div className="flex flex-col items-center justify-center py-0.5">
+            <span className="text-[10px] text-slate-500">操作确认</span>
+            <span className="mt-1 text-[11px] font-medium text-slate-300">人工</span>
+          </div>
+        </div>
       </div>
 
-      <div className="hidden items-center justify-between border-t border-white/10 px-5 py-4 lg:flex">
+      <div className="hidden items-center justify-between border-t border-white/10 px-5 py-3.5 lg:flex">
         <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
           <BarChart3 className="h-3.5 w-3.5" /> 本地数据 · 人工确认
         </span>

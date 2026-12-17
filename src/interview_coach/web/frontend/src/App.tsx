@@ -8,9 +8,9 @@ import SettingsPage from '@/pages/SettingsPage'
 
 export default function App() {
   return (
-    <div className="min-h-screen min-w-0 overflow-x-hidden bg-background lg:flex">
+    <div className="min-h-screen min-w-0 overflow-x-clip bg-background">
       <Sidebar />
-      <main className="min-w-0 flex-1 overflow-x-hidden">
+      <main className="min-w-0 overflow-x-hidden lg:pl-64">
         <div className="mx-auto max-w-[1440px] min-w-0 px-4 py-5 sm:px-8 sm:py-8 xl:px-10">
           <Routes>
             <Route path="/" element={<DashboardPage />} />
