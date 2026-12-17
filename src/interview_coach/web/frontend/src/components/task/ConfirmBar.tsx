@@ -21,11 +21,13 @@ export function ConfirmBar({
   children?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-3">
-      <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-      <span className="flex-1 text-sm">{description}</span>
+    <div className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-gradient-to-r from-secondary/80 to-card px-4 py-4 sm:flex-row sm:items-center">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+        <ShieldCheck className="h-4 w-4" />
+      </div>
+      <span className="flex-1 text-sm leading-relaxed">{description}</span>
       {children}
-      <Button variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} disabled={disabled || busy}>
+      <Button variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} disabled={disabled || busy} className="sm:min-w-32">
         {busy ? '处理中…' : confirmLabel}
       </Button>
     </div>

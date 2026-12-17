@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, FileUp, Globe, Play, Sparkles, Wand2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, FileUp, Globe, Play, ShieldCheck, Sparkles, Wand2 } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import type {
   Evaluation,
@@ -24,7 +24,7 @@ import { SourceList } from '@/components/task/SourceList'
 import { BlueprintReview } from '@/components/task/BlueprintReview'
 import { AnswerBox } from '@/components/task/AnswerBox'
 import { EvalPanel } from '@/components/task/EvalPanel'
-import { STATUS_LABELS, cn } from '@/lib/utils'
+import { STATUS_LABELS, cn, formatTime } from '@/lib/utils'
 
 const STAGES = ['来源', '题单', '面试', '报告'] as const
 
@@ -123,47 +123,79 @@ export default function TaskDetailPage() {
 
   return (
     <div>
-      <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> 返回任务列表
-      </Link>
-      <div className="mb-6 flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">{task.target_role}</h1>
-        {task.company && <Badge variant="muted">{task.company}</Badge>}
-        <Badge>{STATUS_LABELS[task.status] ?? task.status}</Badge>
-        {counts && (
-          <span className="ml-auto text-sm text-muted-foreground">
-            来源 {counts.sources} · 题目 {counts.questions} · 已处理 {counts.resolved}/{counts.questions}
-          </span>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" /> 返回工作总览
+        </Link>
+        {stage === 3 && (
+          <Link to={`/tasks/${taskId}/report`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+            查看完整报告 <ArrowRight className="h-4 w-4" />
+          </Link>
         )}
       </div>
 
-      <div className="mb-6 flex items-center gap-2">
-        {STAGES.map((label, index) => (
-          <div key={label} className="flex items-center gap-2">
-            <span
-              className={cn(
-                'flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium',
-                index === stage ? 'bg-primary text-primary-foreground' : index < stage ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground',
-              )}
-            >
-              {index + 1}
-            </span>
-            <span className={cn('text-sm', index === stage ? 'font-medium' : 'text-muted-foreground')}>{label}</span>
-            {index < STAGES.length - 1 && <span className="h-px w-10 bg-border" />}
+      <section className="relative mb-5 overflow-hidden rounded-[1.4rem] border border-border bg-card p-5 shadow-[0_12px_38px_rgba(21,35,48,0.05)] sm:p-7">
+        <div className="absolute right-0 top-0 h-40 w-40 translate-x-12 -translate-y-12 rounded-full bg-teal-400/10 blur-3xl" />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <Badge>{STATUS_LABELS[task.status] ?? task.status}</Badge>
+              {task.company && <Badge variant="muted">{task.company}</Badge>}
+              {task.city && <Badge variant="muted">{task.city}</Badge>}
+            </div>
+            <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{task.target_role}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>难度 {task.difficulty === 'easy' ? '简单' : task.difficulty === 'hard' ? '困难' : '中等'}</span>
+              {task.level && <span>{task.level}</span>}
+              {task.interview_type && <span>{task.interview_type}</span>}
+              <span>更新于 {formatTime(task.updated_at)}</span>
+            </div>
           </div>
-        ))}
+          {counts && (
+            <div className="grid grid-cols-3 gap-2 sm:min-w-[300px]">
+              <div className="rounded-xl bg-secondary/65 px-3 py-2.5 text-center">
+                <div className="text-lg font-semibold">{counts.sources}</div><div className="text-[10px] text-muted-foreground">面经来源</div>
+              </div>
+              <div className="rounded-xl bg-secondary/65 px-3 py-2.5 text-center">
+                <div className="text-lg font-semibold">{counts.questions}</div><div className="text-[10px] text-muted-foreground">题单题目</div>
+              </div>
+              <div className="rounded-xl bg-secondary/65 px-3 py-2.5 text-center">
+                <div className="text-lg font-semibold">{counts.resolved}/{counts.questions}</div><div className="text-[10px] text-muted-foreground">已处理</div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="mb-6 overflow-hidden rounded-2xl border border-border bg-card/70 p-2">
+        <div className="grid grid-cols-4 gap-1.5">
+          {STAGES.map((label, index) => {
+            const complete = index < stage
+            const current = index === stage
+            return (
+              <div key={label} className={cn('relative flex items-center gap-2 rounded-xl px-3 py-2.5 transition-colors', current ? 'bg-primary text-primary-foreground' : complete ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground')}>
+                <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-semibold', current ? 'bg-white/15 text-white' : complete ? 'bg-primary/10 text-primary' : 'bg-muted')}>
+                  {complete ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                </span>
+                <span className="truncate text-xs font-semibold sm:text-sm">{label}</span>
+                {index < STAGES.length - 1 && <ArrowRight className="ml-auto hidden h-3.5 w-3.5 opacity-35 sm:block" />}
+              </div>
+            )
+          })}
+        </div>
       </div>
 
       <OpBanner ops={ops} />
-      {message && <p className="mb-4 text-sm text-destructive">{message}</p>}
+      {message && <div className="mb-4 rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">{message}</div>}
 
       {/* Stage 1: sources */}
       {stage === 0 && (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+          <div className="space-y-4">
+          <Card className="overflow-hidden border-primary/15">
+            <CardHeader className="border-b border-border/60 bg-gradient-to-r from-secondary/70 to-card">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Wand2 className="h-4 w-4" /> 智能搜集面经（推荐）
+                <Wand2 className="h-4 w-4 text-primary" /> 智能搜集面经（推荐）
               </CardTitle>
               <CardDescription>
                 按公司 + 岗位自动搜索牛客面经并排序推荐；勾选后一键采集并生成题单。
@@ -303,20 +335,34 @@ export default function TaskDetailPage() {
 
           <SourceList sources={sources} />
 
-          <ConfirmBar
-            description="来源已就绪？下一步将生成题单（AI 出题）。"
-            confirmLabel="生成题单"
-            busy={running}
-            disabled={sources.length === 0}
-            onConfirm={() => runOp(() => api.opPrepare(taskId))}
-          />
+          </div>
+          <aside className="space-y-4 xl:sticky xl:top-6">
+            <Card>
+              <CardHeader className="pb-3"><CardTitle className="text-sm">来源准备进度</CardTitle></CardHeader>
+              <CardContent className="space-y-3 pt-0">
+                <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">已导入来源</span><strong>{sources.length}</strong></div>
+                <div className="flex items-center justify-between text-sm"><span className="text-muted-foreground">来源能力</span><span className="text-xs">搜索 / 采集 / 本地</span></div>
+                <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">来源越贴近目标岗位，题单质量和证据覆盖越好。所有来源都可以在题目中追溯到原始记录。</p>
+              </CardContent>
+            </Card>
+            <ConfirmBar
+              description="来源已就绪？下一步将生成题单（AI 出题）。"
+              confirmLabel="生成题单"
+              busy={running}
+              disabled={sources.length === 0}
+              onConfirm={() => runOp(() => api.opPrepare(taskId))}
+            />
+          </aside>
         </div>
       )}
 
       {/* Stage 2: blueprint review */}
       {stage === 1 && (
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">请审查题单。确认后才会开始面试——这是不可跳过的人工闸门。</p>
+        <div className="mx-auto max-w-5xl space-y-5">
+          <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.07] p-5">
+            <div className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-100"><ShieldCheck className="h-4 w-4" /> 题单审查是开始面试前的必要步骤</div>
+            <p className="mt-2 text-sm leading-relaxed text-amber-900/70 dark:text-amber-100/70">确认后才开始面试。你可以先检查题目主题、难度、观察信号和来源覆盖，再决定是否重新生成。</p>
+          </div>
           <BlueprintReview questions={questions} />
           <div className="flex justify-end">
             <Button variant="outline" disabled={running} onClick={() => runOp(() => api.opPrepare(taskId))}>
@@ -341,39 +387,50 @@ export default function TaskDetailPage() {
         <div className="space-y-4">
           {current ? (
             <>
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="muted">第 {current.ordinal} 题</Badge>
-                    <Badge>{current.topic}</Badge>
-                    <Badge variant={current.difficulty === 'hard' ? 'destructive' : current.difficulty === 'easy' ? 'success' : 'warning'}>
-                      {current.difficulty}
-                    </Badge>
-                  </div>
-                  <CardTitle className="mt-2 text-base font-normal leading-relaxed">{current.prompt}</CardTitle>
-                  {current.expected_signals.length > 0 && (
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <Sparkles className="h-3 w-3" /> 观察信号：
-                      {current.expected_signals.map((signal, index) => (
-                        <Badge key={index} variant="muted">{signal}</Badge>
-                      ))}
+              <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+                <Card className="overflow-hidden border-primary/20 shadow-[0_16px_48px_rgba(21,35,48,0.08)]">
+                  <div className="h-1 bg-gradient-to-r from-teal-400 via-cyan-500 to-sky-500" />
+                  <CardHeader className="border-b border-border/60 bg-gradient-to-br from-secondary/45 to-card pb-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge>第 {current.ordinal} 题</Badge>
+                      <Badge variant="muted">{current.topic}</Badge>
+                      <Badge variant={current.difficulty === 'hard' ? 'destructive' : current.difficulty === 'easy' ? 'success' : 'warning'}>
+                        {current.difficulty === 'hard' ? '困难' : current.difficulty === 'easy' ? '简单' : '中等'}
+                      </Badge>
                     </div>
-                  )}
-                </CardHeader>
-                <CardContent>
-                  <AnswerBox
-                    busy={running}
-                    onSubmit={(answer) =>
-                      runOp(async () => {
-                        await api.opAnswer(taskId, answer)
-                        setEvaluation(null)
-                        refreshOps()
-                      })
-                    }
-                    onSkip={() => runOp(() => api.skip(taskId))}
-                  />
-                </CardContent>
-              </Card>
+                    <CardTitle className="mt-3 text-balance text-xl font-medium leading-8">{current.prompt}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-5">
+                    <AnswerBox
+                      busy={running}
+                      onSubmit={(answer) =>
+                        runOp(async () => {
+                          await api.opAnswer(taskId, answer)
+                          setEvaluation(null)
+                          refreshOps()
+                        })
+                      }
+                      onSkip={() => runOp(() => api.skip(taskId))}
+                    />
+                  </CardContent>
+                </Card>
+                <aside className="space-y-4">
+                  <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+                    <div className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">本题观察重点</div>
+                    {current.expected_signals.length > 0 ? (
+                      <div className="mt-3 space-y-2">
+                        {current.expected_signals.map((signal, index) => (
+                          <div key={index} className="flex items-start gap-2 text-xs leading-relaxed"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> {signal}</div>
+                        ))}
+                      </div>
+                    ) : <p className="mt-3 text-xs text-muted-foreground">暂无额外观察信号。</p>}
+                  </div>
+                  <div className="rounded-2xl border border-primary/15 bg-primary/[0.06] p-4">
+                    <div className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary" /> 答题建议</div>
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">先给结论，再展开方案与取舍，最后用项目数据或结果闭环。证据不足时，评分会明确标出。</p>
+                  </div>
+                </aside>
+              </div>
               {evaluation && <EvalPanel evaluation={evaluation} />}
             </>
           ) : (
