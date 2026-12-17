@@ -120,8 +120,6 @@ API 不提供“生成用户答案”“自动回答”或“伪造完成”工�
 
 ## 错误格式
 
-## 错误格式
-
 ```json
 {"ok": false, "error": "Invalid task transition: draft -> interviewing"}
 ```

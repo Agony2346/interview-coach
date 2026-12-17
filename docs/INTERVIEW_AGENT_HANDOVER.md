@@ -1,8 +1,7 @@
 # InterviewCoach 面试业务 Agent 移交文档
 
-> 移交日期：2026-12-02  
+> 最近核验：2026-12-17
 > 当前工作区：D:\Interview  
-> 需求来源任务：codex://threads/01a2355a-1193-7f63-b8f0-35b6bac6b710  
 > 参考架构：BossHunter 招聘业务 Agent  
 > 当前版本：0.1.0
 
@@ -48,7 +47,7 @@ InterviewCoach 是一个本地优先的 AI 模拟面试业务 Agent。它借鉴�
 3. 实现阶段二的一部分：通过用户专用 Chrome 会话读取牛客网公开讨论面经。
 4. 保留通用 Search API、URL Reader、复练、计时面试和语音面试为后续阶段。
 
-当前代码已经完成前两项，并部分完成第三项。
+当前代码已完成本地闭环和 Web 工作台，并实现了用户授权的职位链接解析、牛客面经搜索与采集。项目已建立 Git 历史，当前分支为 `main`，最近功能提交为 `5cc9fdc`（2026-12-07）。
 
 ## 3. 当前完成状态
 
@@ -66,11 +65,13 @@ InterviewCoach 是一个本地优先的 AI 模拟面试业务 Agent。它借鉴�
 | OpenAI-compatible AI | 已完成 | 支持 JSON 输出和失败降级 |
 | 窄 Agent Tool API | 已完成 | 支持预览、确认、导入、答题、完成和报告读取 |
 | 牛客公开面经采集 | 部分完成 | 仅公开 /discuss/ 页，用户手动登录，采集需 confirm |
+| 智能面经推荐 | 已完成 | 按公司和职位生成牛客候选，排序去重后由用户勾选，再确认采集 |
+| 职位链接解析 | 已完成 | 支持 BOSS直聘、智联、51job、猎聘的网页版职位详情页，结果须用户核对 |
 | 通用 Search API | 未实现 | 规划为阶段二 |
 | 独立 URL Reader | 未实现 | 规划为阶段二 |
 | 薄弱项变式题与复练 | 未实现 | 规划为阶段三 |
 | 计时面试、语音面试 | 未实现 | 规划为阶段三 |
-| Web 面试工作台 | 未实现 | 当前入口是 CLI 和 Agent Tool API |
+| Web 面试工作台 | 已完成 | 本地 React 工作台覆盖任务、来源、作答、报告、设置和数据管理 |
 | 多模型评分校准 | 未实现 | 当前单模型输出加离线降级 |
 
 ## 4. 总体架构
@@ -80,6 +81,7 @@ flowchart TB
     USER[用户]
     SKILL[Agent 行为契约<br/>INTERVIEW_SKILL.md]
     CLI[CLI<br/>interview_coach.py / cli.py]
+    WEB[Web 工作台<br/>web/]
     API[Agent Tool API<br/>agent_api.py]
 
     WF[InterviewWorkflow<br/>workflow.py]
@@ -97,9 +99,12 @@ flowchart TB
 
     USER --> SKILL
     USER --> CLI
+    USER --> WEB
     API --> WF
     SKILL --> API
     CLI --> WF
+    WEB --> WF
+    WEB --> COL
     WF --> STATE
     WF --> DB
     WF --> SRC
@@ -198,7 +203,7 @@ AI 输出约束：
 |---|---|
 | 发现与状态 | tools、state |
 | 任务 | task_preview、task_apply |
-| 来源 | sources_import、nowcoder_status、nowcoder_login_open、nowcoder_search、nowcoder_collect |
+| 来源 | sources_import、nowcoder_status、nowcoder_login_open、nowcoder_search、nowcoder_collect、job_parse、sources_suggest |
 | 题单 | blueprint_prepare、blueprint_read、blueprint_approve |
 | 面试 | question_next、answer_submit、question_skip |
 | 结果 | finish、report_read |
@@ -208,6 +213,8 @@ AI 输出约束：
 - task_apply 必须 confirm=true。
 - blueprint_approve 必须 confirm=true。
 - nowcoder_collect 必须 confirm=true。
+- job_parse 的结果必须先由用户核对，才可调用 task_apply。
+- sources_suggest 只返回候选，不写入来源。
 - answer_submit 只能提交用户提供的回答。
 - API 不提供自动回答、伪造完成或绕过确认的工具。
 
@@ -325,7 +332,8 @@ D:\Interview\data\interview_coach.db
 - 来源原文和回答默认只保存在本地。
 - 重复来源按规范化正文哈希去重。
 - 状态、回答、评分和审计持久化，进程重启后可继续。
-- 删除任务时应同时考虑来源原文、个人数据和报告保留策略。
+- 任务级删除会连同来源原文、回答、评分、报告和审计记录一起删除，因此操作前必须先备份。
+- 任务可通过 CLI 或 Web 工作台导出为 JSON，也可使用匿名化导出发给别人复核。
 
 ## 8. 面经来源与牛客采集
 
@@ -392,6 +400,8 @@ scripts/windows/start_nowcoder_browser.ps1
 - 牛客采集需要 Node.js 22+ 和 Google Chrome。
 - 核心 Python 包没有第三方运行时依赖。
 - 测试使用 Python 标准库 unittest。
+- Web 前端构建需要 Node.js 与 npm。`frontend/dist/` 和 `frontend/node_modules/` 均不进入 Git，所以新克隆或新解压源码后必须先执行 `npm ci && npm run build`，再运行 `.\run.ps1 web`。
+- Python wheel 会打包构建后的 `frontend/dist/`。在生成 wheel 前必须先完成前端构建，否则安装后的网页入口仍会缺少静态文件。
 
 ### 9.2 AI 环境变量
 
@@ -399,7 +409,7 @@ scripts/windows/start_nowcoder_browser.ps1
 |---|---|---|
 | INTERVIEW_AI_MODE | offline | offline 或 openai-compatible |
 | INTERVIEW_AI_BASE_URL | 空 | OpenAI-compatible 服务地址 |
-| INTERVIEW_AI_API_KEY | 空 | API Key，仅通过环境变量注入 |
+| INTERVIEW_AI_API_KEY | 空 | API Key，可通过环境变量或 Web 设置页写入本地 `.env`，接口只返回掩码 |
 | INTERVIEW_AI_MODEL | 空 | 模型名 |
 | INTERVIEW_AI_TIMEOUT | 45 | 请求超时秒数 |
 
@@ -436,17 +446,12 @@ cd D:\Interview
 .\test.ps1
 ~~~
 
-2026-12-02 实测结果：
+2026-12-17 实测结果：
 
-- 共 38 个测试。
-- 全部通过。
-- 运行时间约 0.248 秒。
-- 覆盖状态机、来源去重、离线闭环、Agent API 确认边界、浏览器独占锁和牛客采集。
-
-已知非阻塞警告：
-
-- connectors/nowcoder.py 中的内嵌 JavaScript 正则在 Python 字符串中触发 SyntaxWarning: invalid escape sequence。
-- 不影响当前测试，但建议后续改为原始字符串或拆分 JavaScript 模板，消除告警。
+- Python 3.11.9，`python -m unittest discover -s tests -v` 共 123 个测试，全部通过，约 1.7 秒。
+- 覆盖状态机、来源去重、离线闭环、Agent API 确认边界、职位链接解析、牛客采集、并行长操作、网页 API、路由安全、备份、匿名导出和删除。
+- Node.js 24.11.1 环境下，React 前端 `npm run build` 成功；Vite 提示主包约 642 kB，属于不影响当前交付的性能警告，后续可用代码分割优化。
+- 当前测试运行未出现 `SyntaxWarning`。
 
 ## 10. 代码导航
 
@@ -464,10 +469,15 @@ cd D:\Interview
 | src/interview_coach/workflow.py | 业务编排 |
 | src/interview_coach/agent_api.py | 窄 Agent Tool API |
 | src/interview_coach/collection.py | 牛客采集服务 |
+| src/interview_coach/connectors/jobs/ | 职位详情页解析与平台适配 |
 | src/interview_coach/browser/client.py | Browser Runtime HTTP 客户端 |
 | src/interview_coach/browser/ownership.py | 浏览器独占锁 |
 | src/interview_coach/browser/runtime.mjs | Node.js CDP 桥接 |
 | src/interview_coach/connectors/nowcoder.py | 牛客登录检测、搜索和正文提取 |
+| src/interview_coach/web/api.py | 网页 JSON API、确认闸门与用户操作入口 |
+| src/interview_coach/web/operations.py | 后台长操作、状态快照和取消机制 |
+| src/interview_coach/web/server.py | WSGI 服务、静态前端托管和本地启动 |
+| src/interview_coach/web/frontend/ | React 工作台源码，构建产物由 Python 托管 |
 
 建议接手阅读顺序：
 
@@ -479,6 +489,7 @@ cd D:\Interview
 6. ai.py
 7. agent_api.py
 8. collection.py、browser/ 和 connectors/
+9. web/（API、长操作、服务启动和前端）
 
 ## 11. 从 BossHunter 复用了什么
 
@@ -505,17 +516,16 @@ cd D:\Interview
 
 ### 高优先级
 
-1. **版本治理缺失**：当前 D:\Interview 不是 Git 仓库，无法追溯提交、分支、回滚和发布版本。建议先初始化版本库并建立基线提交。
-2. **AI 校准不足**：离线启发式只能验证流程，不能代表真实面试质量。建议加入人工标注样本、评分一致性测试和多模型对照。
-3. **来源合规依赖人工**：牛客采集虽然有人工确认和 URL 白名单，但仍需持续维护站点条款、登录策略和访问频率边界。
-4. **数据删除策略不完整**：数据库包含 JD、面经原文和用户回答。建议实现任务级删除、匿名化导出和保留策略。
+1. **AI 校准不足**：离线启发式只能验证流程，不能代表真实面试质量。建议加入人工标注样本、评分一致性测试和多模型对照。
+2. **来源合规依赖人工**：牛客采集和职位解析依赖站点页面结构、登录状态和人工确认。仍需持续维护站点条款、选择器、访问频率和失败提示。
+3. **真实站点端到端覆盖不足**：单元测试与模拟浏览器已通过，但招聘网站和牛客的页面结构会变化，发布前仍需按平台做抽样回归。
 
 ### 中优先级
 
-1. **无 Web 工作台**：当前主要面向命令行和外部 Agent。若产品化，需要前端只调用 workflow 和 Agent API，不直接写数据库。
-2. **题单生成质量难度较高**：当前离线题单依赖显式问题。阶段二应增加来源质量、主题聚类、去重和覆盖度约束。
-3. **错误恢复测试不足**：已有状态迁移和部分失败边界，但没有完整模拟 AI 超时、进程中断、数据库锁和浏览器运行时崩溃。
-4. **正则 SyntaxWarning**：应修复 nowcoder.py 中 JavaScript 模板字符串的转义警告。
+1. **前端包体偏大**：生产构建主 JavaScript 包约 642 kB。功能可用，但可以按页面拆分路由和图表依赖。
+2. **题单生成质量难度较高**：当前离线题单依赖显式问题。后续应增加来源质量、主题聚类、重复合并和覆盖度约束。
+3. **故障恢复覆盖仍可加强**：已有 AI 重试、长操作取消和结构化错误，但还可补充 AI 超时、进程中断、数据库锁和浏览器崩溃的系统级回归。
+4. **交接文档曾滞后**：本文已按 2026-12-17 当前代码更新。后续新增功能时需同步维护能力表、测试数字和运行入口。
 
 ### 低优先级
 
@@ -526,13 +536,12 @@ cd D:\Interview
 
 ## 13. 后续开发顺序
 
-### 阶段一收尾
+### 已完成基础
 
-- 初始化 Git 并建立可回滚基线。
-- 修复 SyntaxWarning。
-- 增加 AI 超时和重试策略。
-- 增加数据库备份、导出和删除命令。
-- 为报告增加 prompt_version、model、used_ai 和离线标记。
+- Git 基线与提交历史。
+- AI 超时、指数退避重试和离线降级。
+- 数据备份、导出、匿名导出、删除和报告追溯字段。
+- Web 工作台、职位链接解析、智能面经推荐和可编辑 AI 设置。
 
 ### 阶段二
 
@@ -548,22 +557,23 @@ cd D:\Interview
 - 计时面试和多轮追问。
 - 评分校准和多模型一致性。
 - 语音输入。
-- Web 面试工作台。
+- 路由级代码分割和前端性能优化。
 
 ## 14. 交接清单
 
 接手者应在开始改代码前确认：
 
 - [ ] 已阅读 INTERVIEW_SKILL.md 和 docs/AGENT_ARCHITECTURE.md。
-- [ ] 已运行 .\test.ps1 并确认 38 个测试通过。
+- [ ] 已运行 .\test.ps1 并确认 123 个测试通过。
+- [ ] 已在前端目录运行 npm run build，确认生产构建成功。
 - [ ] 已确认 AI 环境变量和离线模式。
 - [ ] 已确认 data/interview_coach.db 是否包含需要保留的真实数据。
 - [ ] 已确认 data/browser-profile 是否包含不应分发的浏览器数据。
-- [ ] 已决定是否初始化 Git、备份数据和建立发布版本。
-- [ ] 已确认下一阶段是完善阶段一、阶段二来源能力，还是阶段三训练能力。
+- [ ] 已确认 Git 工作区状态，并在改动前备份本地数据库。
+- [ ] 已确认下一阶段优先处理真实模型/站点质量基线、通用来源能力，还是复练与语音能力。
 
 ## 15. 移交备注
 
-本文档基于指定任务记录和当前 D:\Interview 代码核对生成。文档中的“已实现”以当前源码和 2026-12-02 测试结果为准；“规划中”不代表已有代码。
+本文档基于当前 D:\Interview 代码、Git 历史、2026-12-17 测试结果和前端构建结果核对更新。文档中的“已实现”以当前源码与自动测试为准；“规划中”不代表已有代码。
 
-当前最合理的接手策略是：先把本地闭环做成可版本化、可恢复、可校准的稳定产品，再扩展外部来源能力，最后增加复练、语音和 Web 工作台。
+当前最合理的接手策略是：先建立真实模型和真实站点的质量基线，再做题单与评分校准，之后增加复练、计时、追问和语音能力。Web 工作台已经是现有产品入口，继续迭代时应保持前端仅通过网页 API 访问工作流，不直接写 SQLite。
