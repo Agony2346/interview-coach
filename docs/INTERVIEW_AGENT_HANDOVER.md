@@ -1,8 +1,8 @@
 # InterviewCoach 面试业务 Agent 移交文档
 
 > 最近核验：2026-12-17
-> 当前工作区：D:\Interview  
-> 参考架构：BossHunter 招聘业务 Agent  
+> 当前工作区：仓库根目录
+> 参考架构：BossHunter 招聘业务 Agent
 > 当前版本：0.1.0
 
 ## 1. 交接结论
@@ -311,7 +311,7 @@ answered 允许回到 answered，用于保存新版本回答；后续评分引�
 
 数据库默认位置：
 
-D:\Interview\data\interview_coach.db
+data/interview_coach.db
 
 主要表：
 
@@ -427,7 +427,7 @@ API Key 不写入 SQLite，不通过 Agent Tool API 返回，也不应写入源�
 ### 9.3 常用命令
 
 ~~~powershell
-cd D:\Interview
+cd <project-dir>
 .\run.ps1 demo
 .\run.ps1 create --role "后端工程师" --company "示例科技" --jd (Get-Content .\examples\job_description.md -Raw) --questions 8
 .\run.ps1 import <task_id> .\examples\interview_experience.md
@@ -574,6 +574,6 @@ cd D:\Interview
 
 ## 15. 移交备注
 
-本文档基于当前 D:\Interview 代码、Git 历史、2026-12-17 测试结果和前端构建结果核对更新。文档中的“已实现”以当前源码与自动测试为准；“规划中”不代表已有代码。
+本文档基于当前仓库代码、Git 历史、2026-12-17 测试结果和前端构建结果核对更新。文档中的“已实现”以当前源码与自动测试为准；“规划中”不代表已有代码。
 
 当前最合理的接手策略是：先建立真实模型和真实站点的质量基线，再做题单与评分校准，之后增加复练、计时、追问和语音能力。Web 工作台已经是现有产品入口，继续迭代时应保持前端仅通过网页 API 访问工作流，不直接写 SQLite。
